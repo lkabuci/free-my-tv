@@ -496,7 +496,7 @@ final class Prefs {
     static String coinUnit(int i) { return sp().getString("coinunit" + i, ""); }
     static void setCoinUnit(int i, String unit) { put("coinunit" + i, unit); }
 
-    /** A stock index's tile beside the big clock (Stocks.NAMES), part of the Quotes widget. */
+    /** A stock index's line beside the big clock (Stocks.NAMES), part of the Quotes widget. */
     static boolean stock(int i) { return sp().getBoolean("stock" + i, true); }
     static void setStock(int i, boolean on) { put("stock" + i, on); }
 

@@ -2058,75 +2058,93 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         else c.drawText(stale, right - total - 24 * k, base, staleQuote);
     }
 
-    // The stock indexes' tiles, beside the big clock: from under the round buttons to the clock's last line.
-    private static final float STOCK_W = 480, STOCK_H = 196, STOCK_TOP = 278, STOCK_GAP = 24;
+    // The stock indexes' card, beside the big clock: from under the round buttons to the clock's last line.
+    private static final float STOCK_W = 520, STOCK_H = 416, STOCK_TOP = 278, STOCK_ROW = 46;
+    /** Each index's line, dark and light: blue and orange, apart for colour-blind eyes too. */
+    private static final int[] STOCK_DARK = {0xFF338CED, 0xFFE76624}, STOCK_LIGHT = {0xFF257DE0, 0xFFF47230};
     private final Path stockLine = new Path();
-    private Paint stockStroke, stockName, stockValue, stockChange, stockDay;
+    private Paint stockStroke, stockName, stockChange, stockDay;
+    private Stocks.Week[] stocksFrom, stocksShown;
+    private int stocksPrefs = -1;
 
-    /** The S&P 500 and the Nasdaq: the last close, the change over the week and its line, day by day. */
+    /**
+     * The S&P 500 and the Nasdaq on one chart: how far each has moved since the week's first close (%), day by day.
+     * Their prices are too far apart for one scale; above, a row each names its line, with its week.
+     */
     private void drawStocks(Canvas c) {
         if (!HomeData.stocksOn()) return;
-        Stocks.Week[] weeks = data.stocks;
-        if (stockStroke == null || stockStroke.getStrokeWidth() != 4 * k) {
+        if (stocksFrom != data.stocks || stocksPrefs != Prefs.version) {
+            stocksFrom = data.stocks;
+            stocksPrefs = Prefs.version;
+            stocksShown = Stocks.shown(stocksFrom, Prefs.stock(0), Prefs.stock(1));
+        }
+        Stocks.Week[] weeks = stocksShown;
+        Stocks.Week any = weeks[0] != null ? weeks[0] : weeks[1];
+        if (any == null) return;
+        if (stockStroke == null || stockName.getTextSize() != 26 * k) {
             stockStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
             stockStroke.setStyle(Paint.Style.STROKE);
-            stockStroke.setStrokeWidth(4 * k);
             stockStroke.setStrokeJoin(Paint.Join.ROUND);
             stockStroke.setStrokeCap(Paint.Cap.ROUND);
             stockName = Ui.text(Ui.medium, 26 * k, WHITE);
-            stockValue = Ui.numbers(Ui.medium, 26 * k, WHITE);
-            stockValue.setTextAlign(Paint.Align.RIGHT);
-            stockChange = Ui.numbers(Ui.medium, 24 * k, WHITE);
+            stockChange = Ui.numbers(Ui.medium, 26 * k, WHITE);
             stockChange.setTextAlign(Paint.Align.RIGHT);
             stockDay = Ui.text(Ui.medium, 19 * k, WHITE);
             stockDay.setTextAlign(Paint.Align.CENTER);
         }
-        int ink = tone(L_INK, WHITE);
-        stockName.setColor(ink);
-        stockValue.setColor(ink);
+        stockName.setColor(tone(L_INK, WHITE));
         stockDay.setColor(tone(L_DIM, 0xB3FFFFFF));
-        float y = STOCK_TOP * k, right = CONTENT_R * k;
-        for (int s = 0; s < weeks.length; s++) {
-            if (!Prefs.stock(s) || weeks[s] == null) continue;
-            drawStock(c, Stocks.NAMES[s], weeks[s], right - STOCK_W * k, y, right);
-            y += (STOCK_H + STOCK_GAP) * k;
-        }
-    }
-
-    private void drawStock(Canvas c, String name, Stocks.Week w, float left, float top, float right) {
+        float right = CONTENT_R * k, left = right - STOCK_W * k, top = STOCK_TOP * k, bottom = top + STOCK_H * k;
         // A plain veil, not the shelf's glass: readable over your photos too, and it costs nothing to draw.
-        tmp.set(left, top, right, top + STOCK_H * k);
+        tmp.set(left, top, right, bottom);
         fill.setShader(null);
         fill.setColor(tone(0xB3FFFFFF, 0x73000000));
         c.drawRoundRect(tmp, 28 * k, 28 * k, fill);
-        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 48 * k;
-        double change = w.change();
-        int color = change >= 0 ? tone(0xFF248A3D, UP_COLOR) : tone(0xFFD70015, DOWN_COLOR);
-        String moved = HomeData.change(change);
-        c.drawText(name, x0, base, stockName);
-        stockChange.setColor(color);
-        c.drawText(moved, x1, base, stockChange);
-        c.drawText(HomeData.compact(w.last()), x1 - stockChange.measureText(moved) - 18 * k, base, stockValue);
-        double low = Double.MAX_VALUE, high = 0;
-        for (double v : w.closes) {
-            low = Math.min(low, v);
-            high = Math.max(high, v);
+        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 50 * k;
+        double low = 0, high = 0;
+        for (int s = 0; s < weeks.length; s++) {
+            Stocks.Week w = weeks[s];
+            if (w == null) continue;
+            for (int i = 0; i < w.closes.length; i++) {
+                low = Math.min(low, w.moved(i));
+                high = Math.max(high, w.moved(i));
+            }
+            fill.setColor(tone(STOCK_LIGHT[s], STOCK_DARK[s]));
+            c.drawCircle(x0 + 8 * k, base - Ui.halfCap(stockName), 8 * k, fill);
+            c.drawText(Stocks.NAMES[s], x0 + 30 * k, base, stockName);
+            stockChange.setColor(w.change() >= 0 ? tone(0xFF248A3D, UP_COLOR) : tone(0xFFD70015, DOWN_COLOR));
+            c.drawText(HomeData.change(w.change()), x1, base, stockChange);
+            base += STOCK_ROW * k;
         }
-        // The days' names are centred under their points: the line starts and ends half a name in.
-        float from = x0 + 20 * k, step = (x1 - 20 * k - from) / (w.closes.length - 1);
-        float lineTop = top + 78 * k, lineH = 62 * k, x = from, y = 0;
-        stockLine.rewind();
-        for (int i = 0; i < w.closes.length; i++) {
-            x = from + i * step;
-            y = high > low ? lineTop + (float) ((high - w.closes[i]) / (high - low)) * lineH : lineTop + lineH / 2;
-            if (i == 0) stockLine.moveTo(x, y);
-            else stockLine.lineTo(x, y);
-            c.drawText(HomeData.weekday(w.days[i]), x, top + STOCK_H * k - 18 * k, stockDay);
+        // The days' names are centred under their points: the lines start and end half a name in.
+        int n = any.closes.length;
+        float from = x0 + 20 * k, to = x1 - 20 * k, step = (to - from) / (n - 1);
+        float lineTop = base - 6 * k, lineH = bottom - 66 * k - lineTop;
+        double span = Math.max(high - low, 0.1);
+        for (int i = 0; i < n; i++) c.drawText(HomeData.weekday(any.days[i]), from + i * step, bottom - 20 * k, stockDay);
+        // Where the week began: above it is up, below it down.
+        float zero = lineTop + (float) (high / span) * lineH;
+        stockStroke.setStrokeWidth(2 * k);
+        stockStroke.setColor(tone(0x26000000, 0x33FFFFFF));
+        c.drawLine(from, zero, to, zero, stockStroke);
+        stockStroke.setStrokeWidth(4 * k);
+        for (int s = 0; s < weeks.length; s++) {
+            Stocks.Week w = weeks[s];
+            if (w == null) continue;
+            float x = from, y = zero;
+            stockLine.rewind();
+            stockLine.moveTo(x, y);
+            for (int i = 1; i < n; i++) {
+                x = from + i * step;
+                y = lineTop + (float) ((high - w.moved(i)) / span) * lineH;
+                stockLine.lineTo(x, y);
+            }
+            int color = tone(STOCK_LIGHT[s], STOCK_DARK[s]);
+            stockStroke.setColor(color);
+            c.drawPath(stockLine, stockStroke);
+            fill.setColor(color);
+            c.drawCircle(x, y, 7 * k, fill);   // the last close
         }
-        stockStroke.setColor(color);
-        c.drawPath(stockLine, stockStroke);
-        fill.setColor(color);
-        c.drawCircle(x, y, 7 * k, fill);   // the last close
     }
 
     private void drawTiles(Canvas c) {

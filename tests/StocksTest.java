@@ -16,16 +16,20 @@ public final class StocksTest {
         TimeZone zone = TimeZone.getTimeZone("America/New_York");
         String csv = "observation_date,SP500,NASDAQCOM\n2026-01-01,,50\n2026-01-02,100,60\n2026-01-05,101,.\n2026-01-06,102,62\n"
                 + "2026-01-07,103,63\n2026-01-08,104,64\n2026-01-09,105,65\n2026-01-12,110,66\n2026-01-13,,54\n";
-        Stocks.Week[] w = Stocks.parse(csv, zone);
-        check(w[0].closes.length == 6 && w[0].closes[0] == 101 && w[0].last() == 110, "the last six closes");
-        check(Math.abs(w[0].change() - 900.0 / 101) < 1e-9, "the change is from the first close shown");
-        check(w[1].closes.length == 6 && w[1].closes[0] == 62 && w[1].last() == 54 && w[1].change() < 0,
-                "each index skips its own empty days");
+        Stocks.Week[] all = Stocks.parse(csv, zone), w = Stocks.shown(all, true, false);
+        check(w[1] == null && w[0].closes.length == 6 && w[0].closes[0] == 101 && w[0].last() == 110, "one index: its last six closes");
+        check(Math.abs(w[0].change() - 900.0 / 101) < 1e-9 && w[0].moved(0) == 0, "the change is from the first close shown");
+        w = Stocks.shown(all, false, true);
+        check(w[0] == null && w[1].closes[0] == 62 && w[1].last() == 54 && w[1].change() < 0, "an index skips its own empty days");
         Calendar c = Calendar.getInstance(zone);
-        c.setTimeInMillis(w[0].days[5]);
-        check(c.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY && c.get(Calendar.HOUR_OF_DAY) == 12, "a close keeps its weekday");
-        w = Stocks.parse("observation_date,SP500,NASDAQCOM\r\n2026-01-02,,60\r\n2026-01-05,7,61\r\n", zone);
-        check(w[0] == null && w[1].closes.length == 2, "one close is no line; two are");
+        c.setTimeInMillis(w[1].days[5]);
+        check(c.get(Calendar.DAY_OF_WEEK) == Calendar.TUESDAY && c.get(Calendar.HOUR_OF_DAY) == 12, "a close keeps its weekday");
+        w = Stocks.shown(all, true, true);
+        check(java.util.Arrays.equals(w[0].days, w[1].days), "together, the same days");
+        check(w[0].last() == 110 && w[1].last() == 66 && w[0].closes[0] == 100 && w[1].closes[0] == 60,
+                "a day only one index has is left out of both");
+        w = Stocks.shown(Stocks.parse("observation_date,SP500,NASDAQCOM\r\n2026-01-02,,60\r\n2026-01-05,7,61\r\n", zone), true, true);
+        check(w[0] == null && w[1] == null, "one day in common is no line");
         boolean refused = false;
         try { Stocks.parse("<html>busy</html>", zone); } catch (IllegalArgumentException e) { refused = true; }
         check(refused, "a page that isn't the CSV is refused");

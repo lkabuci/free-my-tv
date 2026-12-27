@@ -266,7 +266,7 @@ final class HomeData {
     /** 24 h change (%), in the same order. */
     final double[] changes = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
     volatile long pricesAt, weatherAt;
-    /** The stock indexes' weeks, in Stocks.SERIES' order; null while there's none. Replaced whole, never changed. */
+    /** The stock indexes' closes, in Stocks.SERIES' order; null while there are none. Replaced whole, never changed. */
     volatile Stocks.Week[] stocks = new Stocks.Week[Stocks.SERIES.length];
     private volatile long stocksAt, stocksFailedAt;
     private volatile boolean fetchingStocks;

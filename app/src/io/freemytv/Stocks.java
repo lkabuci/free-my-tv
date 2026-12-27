@@ -12,14 +12,14 @@ import java.util.TimeZone;
 final class Stocks {
     private Stocks() {}
 
-    /** FRED's series, in the order the tiles show them. */
+    /** FRED's series, in the order the chart lists them. */
     static final String[] SERIES = {"SP500", "NASDAQCOM"};
     static final String[] NAMES = {"S&P 500", "Nasdaq"};
     /** The last close and the five trading days before it: a week, from one weekday to the same one without holidays. */
     static final int POINTS = 6;
     private static final long DAY = 24 * 60 * 60_000L;
 
-    /** One index's week, oldest first. */
+    /** One index's closes, oldest first: all of FRED's answer, or the week shown (week). */
     static final class Week {
         final long[] days;   // noon of each day on the given clock
         final double[] closes;
@@ -32,7 +32,10 @@ final class Stocks {
         double last() { return closes[closes.length - 1]; }
 
         /** From the first close shown to the last (%). */
-        double change() { return (last() - closes[0]) / closes[0] * 100; }
+        double change() { return moved(closes.length - 1); }
+
+        /** From the first close shown to close `i` (%): what lets two indexes share one scale. */
+        double moved(int i) { return (closes[i] - closes[0]) / closes[0] * 100; }
     }
 
     /** The last 16 days, enough for six closes around the holidays; FRED wants the start once per series. */
@@ -45,7 +48,7 @@ final class Stocks {
     }
 
     /**
-     * The CSV's weeks, in SERIES' order; null for an index with fewer than two closes. A holiday, or a close one index
+     * The CSV's closes, in SERIES' order. A holiday, or a close one index
      * has before the other, is an empty cell ("." in older files): that index skips the day.
      */
     static Week[] parse(String csv, TimeZone zone) {
@@ -69,16 +72,48 @@ final class Stocks {
                 days.add(c.getTimeInMillis());
                 closes.add(v);
             }
-            int n = Math.min(POINTS, closes.size()), first = closes.size() - n;
-            if (n < 2) continue;
-            long[] at = new long[n];
-            double[] v = new double[n];
-            for (int i = 0; i < n; i++) {
-                at[i] = days.get(first + i);
-                v[i] = closes.get(first + i);
-            }
-            out[s] = new Week(at, v);
+            out[s] = week(days, closes, closes.size());
         }
         return out;
+    }
+
+    /**
+     * The week the chart shows, for the indexes that are on (null for the others): the last days they all have a close
+     * for, so the lines start and end together when FRED has one index's day before the other's. All null under two days.
+     */
+    static Week[] shown(Week[] all, boolean... on) {
+        java.util.TreeSet<Long> common = null;
+        for (int s = 0; s < all.length; s++) {
+            if (!on[s] || all[s] == null) continue;
+            java.util.TreeSet<Long> its = new java.util.TreeSet<>();
+            for (long day : all[s].days) its.add(day);
+            if (common == null) common = its;
+            else common.retainAll(its);
+        }
+        Week[] out = new Week[all.length];
+        if (common == null || common.size() < 2) return out;
+        for (int s = 0; s < all.length; s++) {
+            if (!on[s] || all[s] == null) continue;
+            List<Long> days = new ArrayList<>();
+            List<Double> closes = new ArrayList<>();
+            for (int i = 0; i < all[s].days.length; i++) {
+                if (!common.contains(all[s].days[i])) continue;
+                days.add(all[s].days[i]);
+                closes.add(all[s].closes[i]);
+            }
+            out[s] = week(days, closes, POINTS);
+        }
+        return out;
+    }
+
+    private static Week week(List<Long> days, List<Double> closes, int most) {
+        int n = Math.min(most, closes.size()), first = closes.size() - n;
+        long[] at = new long[n];
+        double[] v = new double[n];
+        for (int i = 0; i < n; i++) {
+            at[i] = days.get(first + i);
+            v[i] = closes.get(first + i);
+        }
+        return new Week(at, v);
     }
 }
