@@ -1222,17 +1222,25 @@ public class SettingsActivity extends Activity {
                     : new String[] {String.valueOf(Prefs.cards()), from, animation};
         }
 
-        /** The Quotes widget's screen: the widget on or off, then one row per coin (the Dollar only where it can show). */
+        /** The Quotes widget's screen: the widget on or off, then one row per coin (the Dollar only where it can show) and per stock index. */
         private String[] quotesLabels() {
-            return dollar() ? new String[] {Ui.tr("Quotes widget"), "Bitcoin", "Ethereum", "Solana", Ui.tr("Dollar")}
-                    : new String[] {Ui.tr("Quotes widget"), "Bitcoin", "Ethereum", "Solana"};
+            return dollar() ? new String[] {Ui.tr("Quotes widget"), "Bitcoin", "Ethereum", "Solana", Ui.tr("Dollar"),
+                    Stocks.NAMES[0], Stocks.NAMES[1]}
+                    : new String[] {Ui.tr("Quotes widget"), "Bitcoin", "Ethereum", "Solana", Stocks.NAMES[0], Stocks.NAMES[1]};
         }
+
+        /** The coins' rows on that screen: after the widget's, before the stock indexes'. */
+        private int coinRows() { return quotesLabels().length - 1 - Stocks.NAMES.length; }
 
         /** No quotes widget, nowhere to show prices: the coins read as off (and stay locked) until it is back on. */
         private String[] quotesValues() {
             String[] v = new String[quotesLabels().length];
             v[0] = onOff(Prefs.quotes());
-            for (int k = 0; k < v.length - 1; k++) {
+            int coins = coinRows();
+            for (int s = 0; s < Stocks.NAMES.length; s++) {
+                v[1 + coins + s] = onOff(Prefs.quotes() && Prefs.stock(s));
+            }
+            for (int k = 0; k < coins; k++) {
                 v[k + 1] = !Prefs.quotes() || !Prefs.coin(k) ? Ui.tr("Off")
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
@@ -1243,7 +1251,7 @@ public class SettingsActivity extends Activity {
         private String quotesValue() {
             if (!Prefs.quotes()) return Ui.tr("Off");
             StringBuilder b = new StringBuilder();
-            for (int k = 0; k < quotesLabels().length - 1; k++) {
+            for (int k = 0; k < coinRows(); k++) {
                 if (!Prefs.coin(k)) continue;
                 if (b.length() > 0) b.append(" · ");
                 b.append(k < 3 ? HomeData.COINS[k] : Ui.tr("Dollar"));
@@ -1757,6 +1765,9 @@ public class SettingsActivity extends Activity {
             if (screen == QUOTES) {
                 if (focus == 0) {
                     Prefs.setQuotes(!Prefs.quotes());
+                } else if (focus > coinRows()) {
+                    int stock = focus - 1 - coinRows();
+                    Prefs.setStock(stock, !Prefs.stock(stock));
                 } else {
                     int coin = focus - 1;
                     // A coin row has three values: Off, on in the TV's currency, on in dollars (#486). Dollars are not

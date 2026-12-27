@@ -106,6 +106,8 @@ final class HomeData {
         return "https://api.open-meteo.com/v1/forecast?latitude=" + Prefs.latitude() + "&longitude=" + Prefs.longitude() + WEATHER_QUERY;
     }
     private static final long PRICES_EVERY = 5 * 60_000L, WEATHER_EVERY = 30 * 60_000L;
+    /** The indexes' closes come once a day. */
+    private static final long STOCKS_EVERY = 3 * 60 * 60_000L;
     interface Listener { void onData(); }
 
     /** BTC, ETH and SOL; in Brazilian reais or converted from USDT, also the dollar (USDT in local currency). */
@@ -167,6 +169,11 @@ final class HomeData {
         weatherAt = 0;
         pricesFailedAt = 0;
         weatherFailedAt = 0;
+        stocksFailedAt = 0;
+    }
+
+    static boolean stocksOn() {
+        return Prefs.quotes() && (Prefs.stock(0) || Prefs.stock(1));
     }
 
     static String coinName(int i) {
@@ -259,6 +266,10 @@ final class HomeData {
     /** 24 h change (%), in the same order. */
     final double[] changes = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
     volatile long pricesAt, weatherAt;
+    /** The stock indexes' weeks, in Stocks.SERIES' order; null while there's none. Replaced whole, never changed. */
+    volatile Stocks.Week[] stocks = new Stocks.Week[Stocks.SERIES.length];
+    private volatile long stocksAt, stocksFailedAt;
+    private volatile boolean fetchingStocks;
     volatile Weather weather = new Weather();
 
     private final SharedPreferences cache;
@@ -290,14 +301,22 @@ final class HomeData {
                 weatherFor = weatherPlace();
             }
         } catch (Exception ignored) {}
+        try {
+            String s = cache.getString("stocks", null);
+            if (s != null) {
+                stocks = Stocks.parse(s, TimeZone.getDefault());
+                stocksAt = cache.getLong("stocksAt", 0);
+            }
+        } catch (RuntimeException ignored) {}
         // As for the picks: a fetch made before the Wi-Fi is up (the TV just started) is tried again when it comes.
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
             if (cm != null) cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
-                    if (pricesFailedAt == 0 && weatherFailedAt == 0) return;
+                    if (pricesFailedAt == 0 && weatherFailedAt == 0 && stocksFailedAt == 0) return;
                     pricesFailedAt = 0;
                     weatherFailedAt = 0;
+                    stocksFailedAt = 0;
                     main.postDelayed(HomeData.this::refreshIfStale, 2000);
                 }
             });
@@ -381,6 +400,27 @@ final class HomeData {
                 }
             });
         }
+    }
+
+    /** The big clock's screen asks for these with refreshIfStale: the screensaver doesn't show them. */
+    void refreshStocks() {
+        long now = System.currentTimeMillis();
+        if (fetchingStocks || !stocksOn() || (now - stocksAt <= STOCKS_EVERY && now >= stocksAt) || failedRecently(stocksFailedAt, now)) return;
+        fetchingStocks = true;
+        io.execute(() -> {
+            try {
+                String body = get(Stocks.url(System.currentTimeMillis()));
+                stocks = Stocks.parse(body, TimeZone.getDefault());
+                stocksAt = System.currentTimeMillis();
+                cache.edit().putString("stocks", body).putLong("stocksAt", stocksAt).apply();
+                notifyListeners();
+            } catch (Exception e) {
+                stocksFailedAt = System.currentTimeMillis();
+                AppLog.w("stocks: " + e.getMessage());
+            } finally {
+                fetchingStocks = false;
+            }
+        });
     }
 
     private static boolean failedRecently(long at, long now) {
@@ -519,7 +559,7 @@ final class HomeData {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(6000);
         c.setReadTimeout(6000);
-        c.setRequestProperty("User-Agent", "FreeMyTV");
+        c.setRequestProperty("User-Agent", "FreeMyTV/2 (Android TV)");   // FRED never answers a name without a version
         try {
             if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
             try (InputStream in = c.getInputStream()) {

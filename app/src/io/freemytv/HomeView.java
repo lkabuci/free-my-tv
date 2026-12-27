@@ -26,6 +26,7 @@ import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -697,6 +698,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             wake();
             playing.start();   // the listener allowed after the screen showed (a no-op once watching)
             data.refreshIfStale();
+            if (clockMode()) data.refreshStocks();
             recs.refreshIfStale();
             if (Prefs.topContent().equals(Prefs.TOP_CONTINUE)) Plex.refreshIfStale(getContext());   // a minute at most
             checkNotices();
@@ -813,6 +815,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Plex.setListener(plexChanged);
         recs.setBlur(Prefs.blur());   // Home Settings may have changed it: the backdrops are built again
         data.refreshIfStale();
+        if (clockMode()) data.refreshStocks();
         recs.refreshIfStale();
         Photos.importInbox(getContext(), ownReady);   // photos a computer just sent
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
@@ -2053,6 +2056,77 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (stale.isEmpty()) return;
         if (clock) c.drawText(stale, x - spacing + 24 * k + staleQuote.measureText(stale), base, staleQuote);
         else c.drawText(stale, right - total - 24 * k, base, staleQuote);
+    }
+
+    // The stock indexes' tiles, beside the big clock: from under the round buttons to the clock's last line.
+    private static final float STOCK_W = 480, STOCK_H = 196, STOCK_TOP = 278, STOCK_GAP = 24;
+    private final Path stockLine = new Path();
+    private Paint stockStroke, stockName, stockValue, stockChange, stockDay;
+
+    /** The S&P 500 and the Nasdaq: the last close, the change over the week and its line, day by day. */
+    private void drawStocks(Canvas c) {
+        if (!HomeData.stocksOn()) return;
+        Stocks.Week[] weeks = data.stocks;
+        if (stockStroke == null || stockStroke.getStrokeWidth() != 4 * k) {
+            stockStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            stockStroke.setStyle(Paint.Style.STROKE);
+            stockStroke.setStrokeWidth(4 * k);
+            stockStroke.setStrokeJoin(Paint.Join.ROUND);
+            stockStroke.setStrokeCap(Paint.Cap.ROUND);
+            stockName = Ui.text(Ui.medium, 26 * k, WHITE);
+            stockValue = Ui.numbers(Ui.medium, 26 * k, WHITE);
+            stockValue.setTextAlign(Paint.Align.RIGHT);
+            stockChange = Ui.numbers(Ui.medium, 24 * k, WHITE);
+            stockChange.setTextAlign(Paint.Align.RIGHT);
+            stockDay = Ui.text(Ui.medium, 19 * k, WHITE);
+            stockDay.setTextAlign(Paint.Align.CENTER);
+        }
+        int ink = tone(L_INK, WHITE);
+        stockName.setColor(ink);
+        stockValue.setColor(ink);
+        stockDay.setColor(tone(L_DIM, 0xB3FFFFFF));
+        float y = STOCK_TOP * k, right = CONTENT_R * k;
+        for (int s = 0; s < weeks.length; s++) {
+            if (!Prefs.stock(s) || weeks[s] == null) continue;
+            drawStock(c, Stocks.NAMES[s], weeks[s], right - STOCK_W * k, y, right);
+            y += (STOCK_H + STOCK_GAP) * k;
+        }
+    }
+
+    private void drawStock(Canvas c, String name, Stocks.Week w, float left, float top, float right) {
+        // A plain veil, not the shelf's glass: readable over your photos too, and it costs nothing to draw.
+        tmp.set(left, top, right, top + STOCK_H * k);
+        fill.setShader(null);
+        fill.setColor(tone(0xB3FFFFFF, 0x73000000));
+        c.drawRoundRect(tmp, 28 * k, 28 * k, fill);
+        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 48 * k;
+        double change = w.change();
+        int color = change >= 0 ? tone(0xFF248A3D, UP_COLOR) : tone(0xFFD70015, DOWN_COLOR);
+        String moved = HomeData.change(change);
+        c.drawText(name, x0, base, stockName);
+        stockChange.setColor(color);
+        c.drawText(moved, x1, base, stockChange);
+        c.drawText(HomeData.compact(w.last()), x1 - stockChange.measureText(moved) - 18 * k, base, stockValue);
+        double low = Double.MAX_VALUE, high = 0;
+        for (double v : w.closes) {
+            low = Math.min(low, v);
+            high = Math.max(high, v);
+        }
+        // The days' names are centred under their points: the line starts and ends half a name in.
+        float from = x0 + 20 * k, step = (x1 - 20 * k - from) / (w.closes.length - 1);
+        float lineTop = top + 78 * k, lineH = 62 * k, x = from, y = 0;
+        stockLine.rewind();
+        for (int i = 0; i < w.closes.length; i++) {
+            x = from + i * step;
+            y = high > low ? lineTop + (float) ((high - w.closes[i]) / (high - low)) * lineH : lineTop + lineH / 2;
+            if (i == 0) stockLine.moveTo(x, y);
+            else stockLine.lineTo(x, y);
+            c.drawText(HomeData.weekday(w.days[i]), x, top + STOCK_H * k - 18 * k, stockDay);
+        }
+        stockStroke.setColor(color);
+        c.drawPath(stockLine, stockStroke);
+        fill.setColor(color);
+        c.drawCircle(x, y, 7 * k, fill);   // the last close
     }
 
     private void drawTiles(Canvas c) {
@@ -5537,6 +5611,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (clockMode()) {
             titleRight = 0;
             drawClock(c);
+            drawStocks(c);
             if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
             return;
         }
