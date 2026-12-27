@@ -4450,7 +4450,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 WatchNext.Item it = watching.get(i);
                 String left = timeLeft(it);
                 return it.title + (it.episode != null ? ", " + it.episode : "") + (left != null ? ", " + left : "")
-                        + (it.app != null && !it.app.isEmpty() ? ". " + Ui.trf("App: {app}", "app", it.app) : "");
+                        + (it.app != null && !it.app.isEmpty() && !it.app.equals(it.title) ? ". " + Ui.trf("App: {app}", "app", it.app) : "");
             case Z_SHELF:
                 if (reordering && !reorderTop && i == shelfIndex) {
                     return Ui.trf("Moving {app}, position {n} of {total}",
@@ -4951,7 +4951,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < n; i++) {
             WatchNext.Item it = watching.get(i);
             watchTitles[i] = TextUtils.ellipsize(it.title, tp, width, TextUtils.TruncateAt.END).toString();
-            StringBuilder meta = new StringBuilder(it.app == null ? "" : it.app);
+            StringBuilder meta = new StringBuilder(it.app == null || it.app.equals(it.title) ? "" : it.app);
             if (it.episode != null) meta.append(meta.length() > 0 ? " · " : "").append(it.episode);
             String left = timeLeft(it);
             if (left != null) meta.append(meta.length() > 0 ? " · " : "").append(left);

@@ -37,9 +37,9 @@ final class Recent {
     /** The app was just opened (saved in the background, only while the shelf follows it). */
     static void note(Context c, String pkg) {
         if (pkg == null || pkg.isEmpty()) return;
-        WatchNext.noteOpened(c, pkg);   // whatever the shelf follows: it orders an app's History row in Continue Watching
-        if (!Prefs.shelfRecent()) return;
         final Context app = c.getApplicationContext();
+        WRITER.execute(() -> WatchNext.noteOpened(app, pkg));   // whatever the shelf follows: Continue Watching uses it
+        if (!Prefs.shelfRecent()) return;
         WRITER.execute(() -> {
             synchronized (Recent.class) {
                 fresh(app);

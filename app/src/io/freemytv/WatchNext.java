@@ -7,6 +7,8 @@ import android.database.Cursor;
 import android.media.tv.TvContract;
 import android.net.Uri;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -21,7 +23,8 @@ import java.util.Set;
  * Watch Next list, where Prime Video, Disney+, HBO Max, Plex and others note what you left half-way, and the home
  * screen channels some apps publish under the name "Continue Watching" instead (Stremio). Newest first, a few per app,
  * so one show doesn't fill the row. Signed in to Plex (Plex.java), what Plex has in progress joins in by when it was
- * last watched, and the Plex Watchlist comes last.
+ * last watched, and the Plex Watchlist comes last. A streaming app you opened that shares nothing (Netflix on Fire TV,
+ * where apps tell only Amazon what you watch) gets a card of its own, which opens the app.
  */
 final class WatchNext {
     private WatchNext() {}
@@ -92,15 +95,66 @@ final class WatchNext {
         return it.pkg + "|" + it.title;
     }
 
-    /** When each app was last opened from Free My TV (Recent.note), for the rows of its channel. */
-    private static final String OPENED = "watch_opened";
+    /**
+     * When each app was last opened: from Free My TV (Recent.note) and, on Fire TV, any other way (RemoteKeyService,
+     * streaming apps only). An empty file per app, its time the opening: the service runs in a process of its own, and
+     * SharedPreferences wouldn't show one process what the other wrote.
+     */
+    private static final String OPENED = "watch-opened";
 
+    /** Off the UI thread. */
     static void noteOpened(Context c, String pkg) {
-        c.getSharedPreferences(OPENED, Context.MODE_PRIVATE).edit().putLong(pkg, System.currentTimeMillis()).apply();
+        if (!BackupRules.packageName(pkg)) return;
+        File dir = new File(c.getFilesDir(), OPENED), f = new File(dir, pkg);
+        try {
+            dir.mkdirs();
+            if (!f.createNewFile()) f.setLastModified(System.currentTimeMillis());
+        } catch (IOException | SecurityException e) {
+            AppLog.w("continue watching opened: " + e.getMessage());
+        }
     }
 
     private static long opened(Context c, String pkg) {
-        return pkg == null ? 0 : c.getSharedPreferences(OPENED, Context.MODE_PRIVATE).getLong(pkg, 0);
+        return pkg == null ? 0 : new File(new File(c.getFilesDir(), OPENED), pkg).lastModified();
+    }
+
+    /** An app that can write the TV's lists: how a streaming app is told from the others. */
+    static boolean streams(PackageManager pm, String pkg) {
+        try {
+            String[] asked = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return asked != null && java.util.Arrays.asList(asked).contains(WRITE_EPG);
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** A card for each streaming app you opened that has nothing in `have`: its banner and name, no link. */
+    private static List<Item> openedApps(Context c, List<Item> have) {
+        List<Item> out = new ArrayList<>();
+        String[] names = new File(c.getFilesDir(), OPENED).list();
+        if (names == null || names.length == 0) return out;
+        Set<String> skip = homes(c.getPackageManager());
+        skip.add(c.getPackageName());
+        for (Item it : have) skip.add(it.pkg);
+        PackageManager pm = c.getPackageManager();
+        for (String pkg : names) {
+            if (skip.contains(pkg) || !streams(pm, pkg) || HomeApps.launchIntent(pm, pkg) == null) continue;
+            Item it = new Item(pkg, null, null);
+            it.title = appName(c, pkg);
+            it.engaged = opened(c, pkg);
+            if (!it.title.isEmpty()) out.add(it);
+        }
+        return out;
+    }
+
+    /** The home screens on the TV. */
+    private static Set<String> homes(PackageManager pm) {
+        Set<String> homes = new HashSet<>();
+        for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(
+                new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)) {
+            homes.add(ri.activityInfo.packageName);
+        }
+        return homes;
     }
 
     static boolean allowed(Context c) {
@@ -135,6 +189,7 @@ final class WatchNext {
             // Mixed in with the other apps' titles by when each was last watched, as theirs are.
             all.addAll(plex.watching);
         }
+        if (allowed(c)) all.addAll(openedApps(c, all));
         for (java.util.Iterator<Item> i = all.iterator(); i.hasNext(); ) {
             Item it = i.next();
             if (off.contains(it.pkg) || hidden.contains(hideKey(it))) i.remove();
@@ -196,11 +251,7 @@ final class WatchNext {
         pkgs.remove(c.getPackageName());
         // Only apps you can open from the TV: leaves out system pieces (Shell) and home screens (other launchers),
         // which ask for the permission but have nothing to resume.
-        Set<String> homes = new HashSet<>();
-        for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(
-                new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)) {
-            homes.add(ri.activityInfo.packageName);
-        }
+        Set<String> homes = homes(pm);
         List<String[]> out = new ArrayList<>();
         // Plex stays while signed in, even uninstalled: its row is where the account is signed out.
         boolean plexAccount = Plex.signedIn(c);

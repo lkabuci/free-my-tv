@@ -420,8 +420,9 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   the row shows a `ContentObserver` on it reads the row again (`HomeView.observeWatch`, #579). Besides Watch Next it
   reads the preview channels named in `WatchNext.CHANNEL_NAMES`: "continue watching" in a few languages, and an app's
   own "history" (SmartTube writes no Watch Next rows, only a History channel). Their rows have no engagement time, so
-  they're read by weight (newest first) and the newest takes the time the app was last opened from Free My TV
-  (`WatchNext.noteOpened`, from `Recent.note`, whatever the shelf follows), each next one a millisecond less: they
+  they're read by weight (newest first) and the newest takes the time the app was last opened
+  (`WatchNext.noteOpened`, a file per app since two processes write it: from `Recent.note`, whatever the shelf follows,
+  and on Fire TV from `RemoteKeyService`, streaming apps only; an opened one that shares nothing gets a card, `openedApps`), each next one a millisecond less: they
   sort among the other apps' rows. An app never opened from here keeps 0, and its rows come last. Watch Next pictures load
   from the TV (`content://`, `android.resource://`) and from the https addresses the apps themselves left there (Netflix and JioHotstar do, #174), only through `NetPicture`:
   https, no host on the TV or the home network (redirects checked hop by hop), `image/*`, 4 MB, 10 s, and errors that

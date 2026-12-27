@@ -96,7 +96,9 @@ public class RemoteKeyService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (!HomeMode.AMAZON || event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = event.getPackageName();
-        if (pkg == null || !"com.amazon.tv.launcher".contentEquals(pkg)) return;
+        if (pkg == null) return;
+        noteInFront(pkg.toString());
+        if (!"com.amazon.tv.launcher".contentEquals(pkg)) return;
         long now = SystemClock.uptimeMillis();
         if (now - lastHome < 1000) return;
         // Only now the two small files (the mode, and the hold below): every other app's windows cost nothing.
@@ -106,6 +108,19 @@ public class RemoteKeyService extends AccessibilityService {
         if (HomeMode.homeHeld(this)) return;
         lastHome = now;
         showHome();
+    }
+
+    /** The app last seen in front, so each opening is looked at once. */
+    private String inFront;
+
+    /** A streaming app came to the front, however it was opened (its button on the remote, Alexa): for Continue Watching. */
+    private void noteInFront(String pkg) {
+        if (pkg.equals(inFront)) return;
+        inFront = pkg;
+        final Context c = getApplicationContext();
+        new Thread(() -> {
+            if (WatchNext.streams(c.getPackageManager(), pkg) && HomeMode.fireHome(c)) WatchNext.noteOpened(c, pkg);
+        }, "in-front").start();
     }
 
     /**
