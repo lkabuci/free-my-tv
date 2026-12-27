@@ -129,8 +129,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final float L_STATUS = 25, L_STATUS_GAP = 22;
     private static final String[] STATUS_SYMBOLS = {"wifi", "ethernet", "bluetooth", "usb"};
     private static final float L_PLATTER_TOP = 814, L_TILE_H = 126;
-    private static final float L_CITY_BASE = 330, L_CLOCK_BASE = 512, L_DATE_BASE = 574, L_WEATHER_BASE = 644,
-            L_QUOTES_BASE = 708, L_WORLD_X = 660;
+    private static final float L_CITY_BASE = 268, L_CLOCK_BASE = 450, L_DATE_BASE = 512, L_WEATHER_BASE = 582,
+            L_QUOTES_BASE = 646, L_WORLD_X = 660;
     private static final int L_INK = 0xFF1D1D1F, L_DIM = 0xFF6E6E73, L_FAINT = 0xFF8E8E93;
     private static String[] tabs;
     private static int tabsGeneration = -1;
@@ -5951,8 +5951,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 fill.setColor(Ui.alpha(0xFFFFFFFF, f));
                 c.drawCircle(cell.centerX(), cell.centerY(), rad, fill);
             }
-            Symbols.draw(getContext(), c, it.symbol, cell.centerX(), cell.centerY(), 27 * k * s,
-                    blend(tone(L_INK, 0xEBFFFFFF), L_INK, f));
+            int ink = blend(tone(L_INK, 0xEBFFFFFF), L_INK, f);
+            if (network == 0 && HomeApps.TOP_WIFI.equals(it.key)) ink = Ui.alpha(ink, 0.35f);   // no connection
+            Symbols.draw(getContext(), c, it.symbol, cell.centerX(), cell.centerY(), 27 * k * s, ink);
             if (f > 0.01f) {
                 String label = it.label;
                 float half = lTip.measureText(label) / 2;
@@ -5980,9 +5981,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float x = MARGIN * k;
         // The top title ("For You", or "Continue Watching") is on this line too: the icons start after it, not on it.
         if (!clockMode()) x += lTitle.measureText(picksMode() ? Ui.tr("For You") : Ui.tr("Continue Watching")) + gap;
-        if (network != 0) x = drawStatusIcon(c, network == 2 ? "ethernet" : "wifi", x, height, gap, color);
-        if (bluetoothConnected) x = drawStatusIcon(c, "bluetooth", x, height, gap, color);
+        // Not twice: a top button already shows it.
+        if (network == 2 || network == 1 && !hasTopButton(HomeApps.TOP_WIFI)) x = drawStatusIcon(c, network == 2 ? "ethernet" : "wifi", x, height, gap, color);
+        if (bluetoothConnected && !hasTopButton(HomeApps.TOP_BLUETOOTH)) x = drawStatusIcon(c, "bluetooth", x, height, gap, color);
         if (usbConnected) drawStatusIcon(c, "usb", x, height, gap, color);
+    }
+
+    private boolean hasTopButton(String key) {
+        for (int i = 0; i < lightButtons.size(); i++) if (key.equals(lightButtons.get(i).key)) return true;
+        return false;
     }
 
     /** Narrow symbols need a little more height to look as big as wide ones. */

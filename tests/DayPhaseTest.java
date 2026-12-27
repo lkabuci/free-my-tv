@@ -27,12 +27,15 @@ public final class DayPhaseTest {
         check(Math.abs(height("2026-06-21T20:21:00Z", 51.5074, -0.1278) + 0.833) < 0.3, "London's sunset");
         check(height("2026-03-20T12:07:00Z", 0, 0) > 89, "overhead at the equinox");
         is(DayPhase.MIDNIGHT, "2026-12-27T00:10:00Z");
-        is(DayPhase.NIGHT, "2026-12-27T05:12:00Z");
+        is(DayPhase.LATE_NIGHT, "2026-12-27T02:00:00Z");
+        is(DayPhase.EARLY_MORNING, "2026-12-27T05:12:00Z");
         is(DayPhase.DAWN, "2026-12-27T07:00:00Z");
         is(DayPhase.SUNRISE, "2026-12-27T07:45:00Z");
         is(DayPhase.MORNING, "2026-12-27T09:30:00Z");
+        is(DayPhase.LATE_MORNING, "2026-12-27T10:45:00Z");
         is(DayPhase.NOON, "2026-12-27T12:00:00Z");
         is(DayPhase.AFTERNOON, "2026-12-27T15:00:00Z");
+        is(DayPhase.GOLDEN_HOUR, "2026-12-27T16:45:00Z");
         is(DayPhase.SUNSET, "2026-12-27T17:20:00Z");
         is(DayPhase.DUSK, "2026-12-27T18:00:00Z");
         is(DayPhase.EVENING, "2026-12-27T20:00:00Z");

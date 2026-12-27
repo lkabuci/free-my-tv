@@ -353,11 +353,11 @@ final class HomeApps {
 
     private static final String STORE_AMAZON = "com.amazon.venezia";
     static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store",
-            TOP_BLUETOOTH = "bluetooth";
+            TOP_BLUETOOTH = "bluetooth", TOP_WIFI = "wifi";
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
-    /** What can be a top button: the default three, and Recent Apps, App Store and Bluetooth for whoever adds them. */
+    /** What can be a top button: the default three, and Recent Apps, App Store, Bluetooth and Wi-Fi for whoever adds them. */
     static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE,
-            TOP_BLUETOOTH));
+            TOP_BLUETOOTH, TOP_WIFI));
     static final int MAX_TOP = TOP_ALL.size();
 
     /** The keys of the top buttons, in order (Settings > Top Buttons; by default Live TV, HDMI Inputs, Settings). */
@@ -372,7 +372,7 @@ final class HomeApps {
         return keys;
     }
 
-    /** The top buttons, ready to draw. A null context skips the store and Bluetooth until the background app load checks them. */
+    /** The top buttons, ready to draw. A null context skips the store, Bluetooth and Wi-Fi until the background app load checks them. */
     static List<Item> topButtons(Context c) {
         List<Item> items = new ArrayList<>();
         for (String key : topButtonKeys()) {
@@ -388,6 +388,10 @@ final class HomeApps {
                     item.intent = new Intent(c, BluetoothPanelActivity.class);
                 }
                 if (item.intent == null) continue;   // the same: no button where the TV has no such screen
+            }
+            if (TOP_WIFI.equals(key)) {
+                item.intent = c == null ? null : systemScreen(c, new Intent(Settings.ACTION_WIFI_SETTINGS));
+                if (item.intent == null) continue;
             }
             items.add(item);
         }
@@ -442,6 +446,8 @@ final class HomeApps {
         return new Intent[] {
             new Intent("com.android.tv.settings.DEVICES").setPackage("com.android.tv.settings"),
             new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+            // Fire TV: Remotes & Bluetooth Devices.
+            new Intent("android.settings.CONTROLLERS_SETTINGS").setPackage("com.amazon.tv.settings.v2"),
             // The 2023 onn (Amlogic, Google TV 14) answers neither: its Remotes & Accessories screen.
             new Intent("com.android.tv.settings.CONNECTED_DEVICES"),
             // Last, since it only pairs a new device: the HY320 (Android 11) answers none of the others (#643).
@@ -450,8 +456,13 @@ final class HomeApps {
 
     /** The TV's own Bluetooth screen, by name, or null: only a system app's, so no other app can answer the button. */
     static Intent bluetoothScreen(Context c) {
+        return systemScreen(c, bluetoothScreens());
+    }
+
+    /** The first of these screens the TV has, by name and only a system app's; or null. */
+    private static Intent systemScreen(Context c, Intent... screens) {
         PackageManager pm = c.getPackageManager();
-        for (Intent intent : bluetoothScreens()) {
+        for (Intent intent : screens) {
             for (ResolveInfo r : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY)) {
                 ActivityInfo a = r.activityInfo;
                 if (a == null || !a.exported) continue;
@@ -469,6 +480,7 @@ final class HomeApps {
             case TOP_RECENTS: return action(RECENTS, TOP_RECENTS, Ui.tr("Recent Apps"), "recents");
             case TOP_STORE: return action(APP, TOP_STORE, Ui.tr("App Store"), "store");
             case TOP_BLUETOOTH: return action(DEVICE, TOP_BLUETOOTH, Ui.tr("Bluetooth"), "bluetooth");
+            case TOP_WIFI: return action(DEVICE, TOP_WIFI, Ui.tr("Wi-Fi"), "wifi");
             default: return action(SETTINGS, TOP_SETTINGS, Ui.tr("light|Settings"), "settings");
         }
     }
