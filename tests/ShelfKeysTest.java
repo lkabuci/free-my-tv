@@ -76,6 +76,31 @@ public final class ShelfKeysTest {
         check(ShelfKeys.stored("com.netflix.ninja", "netflix").equals("com.netflix.ninja"), "an app saves its package");
         check(ShelfKeys.stored(null, "hdmi1").equals("hdmi1"), "an input saves its key");
         check(ShelfKeys.stored(null, "live").equals("live"), "Live TV saves its key");
+        // The All Apps button: in the middle for any number of apps, wherever it was; moving an app hops over it and
+        // leaves it there, the other apps in their order.
+        for (int n = 0; n <= 9; n++) {
+            List<String> apps = new ArrayList<>();
+            for (int i = 0; i < n; i++) apps.add("a" + i);
+            for (int at = 0; at <= n; at++) {
+                List<String> with = new ArrayList<>(apps);
+                with.add(at, "all");
+                List<String> out = ShelfKeys.centred(with, "all");
+                check(out.indexOf("all") == n / 2 && out.size() == n + 1, "the button is in the middle");
+                out.remove("all");
+                check(out.equals(apps), "the apps keep their order");
+            }
+            int button = n / 2;
+            for (int i = 0; i <= n; i++) {
+                if (i == button) continue;
+                for (int dx = -1; dx <= 1; dx += 2) {
+                    int j = ShelfKeys.step(i, dx, n + 1, button);
+                    check(j != button && j >= -1 && j <= n, "a move never lands on the button");
+                    check(j < 0 || Math.abs(j - i) == (i + dx == button ? 2 : 1), "one app at a time");
+                    check(j >= 0 || i + dx < 0 || i + dx > n || i + dx == button, "it stops only at the ends");
+                }
+            }
+        }
+        check(ShelfKeys.step(0, 1, 3, -1) == 1 && ShelfKeys.step(2, 1, 3, -1) == -1, "no button: plain steps");
         System.out.println("ShelfKeys: " + assertions + " assertions passed");
     }
 }

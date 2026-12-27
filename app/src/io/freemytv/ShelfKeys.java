@@ -32,6 +32,20 @@ final class ShelfKeys {
         return out;
     }
 
+    /** The same list with `button` (one of its items, the shelf's All Apps) in the middle; the others keep their order. */
+    static <T> List<T> centred(List<T> items, T button) {
+        List<T> out = new ArrayList<>(items);
+        if (out.remove(button)) out.add(out.size() / 2, button);
+        return out;
+    }
+
+    /** Where an item at `i` goes one step to `dx` (-1 or 1), hopping over the button at `button`; -1 past the ends. */
+    static int step(int i, int dx, int size, int button) {
+        int j = i + dx;
+        if (j == button) j += dx;
+        return j < 0 || j >= size ? -1 : j;
+    }
+
     /** What a reorder writes back for an item: its package, or its key when it names an input. */
     static String stored(String pkg, String key) {
         return pkg != null ? pkg : key;

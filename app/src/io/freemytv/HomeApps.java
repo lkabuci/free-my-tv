@@ -268,7 +268,21 @@ final class HomeApps {
             INPUT_TILES.keySet().retainAll(cards);
             INPUT_DRAWN.keySet().retainAll(cards);
         }
-        return Prefs.shelfRecent() ? Recent.order(c, items) : items;
+        if (Prefs.shelfRecent()) items = Recent.order(c, items);
+        items.add(shortcut(ALL_APPS, "all", Ui.tr("All Apps"), "apps"));   // HomeView keeps it in the middle
+        return items;
+    }
+
+    /** Where the All Apps button is among the shelf's items (-1: not there). */
+    static int allAppsAt(List<Item> shelf) {
+        for (int i = 0; i < shelf.size(); i++) if (shelf.get(i).kind == ALL_APPS) return i;
+        return -1;
+    }
+
+    /** The shelf with its All Apps button in the middle, however the apps are ordered. */
+    static List<Item> centred(List<Item> shelf) {
+        int at = allAppsAt(shelf);
+        return at < 0 ? shelf : ShelfKeys.centred(shelf, shelf.get(at));
     }
 
     /**

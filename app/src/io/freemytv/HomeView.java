@@ -1815,7 +1815,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /** The shelf in this order, focused on its first app (nothing changes when it's already so). */
-    private void showRecent(List<HomeApps.Item> ordered) {
+    private void showRecent(List<HomeApps.Item> apps) {
+        List<HomeApps.Item> ordered = HomeApps.centred(apps);
         boolean same = true;
         for (int i = 0; same && i < ordered.size(); i++) same = ordered.get(i) == shelf.get(i);
         if (same) return;
@@ -1824,7 +1825,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         setShelf(ordered);
     }
 
-    private void setShelf(List<HomeApps.Item> list) {
+    private void setShelf(List<HomeApps.Item> items) {
+        List<HomeApps.Item> list = HomeApps.centred(items);
         wake();
         cancelReorder(true);    // the list changed under the move (an app installed or removed)
         tileShaders = new LinearGradient[0];
@@ -2132,7 +2134,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         shadows.draw(c, tmp, r0, DEEP_BLUR * k, shadowDeep);
         c.restore();
         int[] style = TILE_STYLE.get(it.key);
-        if (it.logo != null && style != null) {
+        if (it.kind == HomeApps.ALL_APPS) {
+            drawAllAppsTile(c, cell, r);
+        } else if (it.logo != null && style != null) {
             if (tileShaders.length != shelf.size() || tileShaderH != bh) {
                 tileShaders = new LinearGradient[shelf.size()];
                 tileShaderH = bh;
@@ -2166,6 +2170,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (it.tile != null) roundImage(c, it.tile, it.tileShader, cell, r);
         }
         if (thickFocus) focusFrame(c, cell, r, f);
+    }
+
+    /** All Apps on the shelf: nine dots, as GNOME's Show Apps button, on a plain tile that follows day and night. */
+    private void drawAllAppsTile(Canvas c, RectF cell, float r) {
+        tileFill.setShader(null);
+        tileFill.setColor(tone(0xFFF5F5F7, 0xFF3A3A3C));
+        c.drawRoundRect(cell, r, r, tileFill);
+        tileFill.setColor(tone(0xFF3A3A3C, 0xFFFFFFFF));
+        float step = cell.height() * 0.21f, dot = cell.height() * 0.062f;
+        for (int n = 0; n < 9; n++) {
+            c.drawCircle(cell.centerX() + (n % 3 - 1) * step, cell.centerY() + (n / 3 - 1) * step, dot, tileFill);
+        }
     }
 
     /**
@@ -4236,8 +4252,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             click.move();
             return;
         }
-        int i = shelfIndex, j = i + dx;
-        if (j < 0 || j >= shelf.size()) return;
+        // The All Apps button keeps the middle: the app swaps with the one past it.
+        int i = shelfIndex, j = ShelfKeys.step(i, dx, shelf.size(), HomeApps.allAppsAt(shelf));
+        if (j < 0) return;
         HomeApps.Item it = shelf.get(i);
         shelf.set(i, shelf.get(j));
         shelf.set(j, it);
@@ -4284,7 +4301,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (appsStale && running) reloadSoon();
             return;
         }
-        for (HomeApps.Item it : shelf) order.add(ShelfKeys.stored(it.pkg, it.key));
+        for (HomeApps.Item it : shelf) if (it.kind != HomeApps.ALL_APPS) order.add(ShelfKeys.stored(it.pkg, it.key));
         final Context c = getContext().getApplicationContext();
         pendingOrderSaves++;
         LOADER.execute(() -> {

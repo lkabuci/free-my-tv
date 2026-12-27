@@ -806,7 +806,7 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   now tunes the antenna (#499) and shows "no signal". Kept on a TV without the app, the choice counts as Live TV
   (`boxKey`). Port 8001 knows none of the three ids, so the *Home button* doesn't come back from it.
   *Shelf* (Google TV and Android TV) lists those inputs after the apps, off until picked (#441): a picked one is saved
-  in `Prefs.shelf` by its key ("live", "hdmi1"; `ShelfKeys`) and shows as its white icon and name on a dark card
+  in `Prefs.shelf` by its key ("live", "hdmi1"; `ShelfKeys`; the All Apps button is on the shelf but never in the pref: `HomeApps.centred` keeps it in the middle) and shows as its white icon and name on a dark card
   (`HomeApps.inputTile`). The TV's inputs are read for the shelf only while the saved list names one; then every
   reload compares them with what the shelf last read (`HomeApps.shelfInputsChanged`) and reads the shelf alone again
   when a name or an icon changed, which mostly happens while another app or the input itself is in front.
