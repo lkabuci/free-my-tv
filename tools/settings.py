@@ -17,12 +17,13 @@ import subprocess
 import sys
 import time
 
-PACKAGE = 'io.freemytv'
+APP = os.environ.get('FREEMYTV_APP_ID', 'io.github.lkabuci.freemytv')   # the official app: FREEMYTV_APP_ID=io.freemytv
+PACKAGE = APP
 NAME = 'freemytv-settings.json'
 REMOTE = '/sdcard/Android/data/%s/files/%s' % (PACKAGE, NAME)
 # Where the shell can't open the app's folder in Android/data (some Android 11 builds, Fire OS 8), the app hands the
 # file over through this provider (BackupFile): content read gives it, content write replaces it.
-URI = 'content://io.freemytv.backup/file'
+URI = 'content://%s.backup/file' % PACKAGE
 STAGED = '/data/local/tmp/freemytv-settings'   # the file on its way to BackupFile (adb's shell can always write here)
 SERIAL = []
 

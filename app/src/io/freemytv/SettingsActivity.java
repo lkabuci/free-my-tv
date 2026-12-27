@@ -573,7 +573,7 @@ public class SettingsActivity extends Activity {
             return RemoteKeys.TCL
                     ? Ui.trf("TCL blocks Free My TV from running in the background, so nothing changed. From a computer, "
                             + "run this, then try again: {command}", "command",
-                            "adb shell \"appops set io.freemytv AUTO_START allow || appops set io.freemytv APP_AUTO_START allow\"")
+                            "adb shell \"appops set " + HomeMode.PKG + " AUTO_START allow || appops set " + HomeMode.PKG + " APP_AUTO_START allow\"")
                     : Ui.tr("The TV didn't let Free My TV run in the background, so nothing changed. Try again in a minute.");
         }
 

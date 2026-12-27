@@ -42,14 +42,16 @@ import java.util.regex.Pattern;
 final class HomeMode {
     private HomeMode() {}
 
-    static final String PKG = "io.freemytv";
-    static final String HOME_ACTIVITY = PKG + "/" + PKG + ".HomeActivity";
-    static final String SETTINGS_ACTIVITY = PKG + "/" + PKG + ".SettingsActivity";
+    static final String PKG = Config.APP_ID;   // what Android calls this app: build.sh's app_id
+    /** The classes' own package, the same in every build. */
+    static final String CLASSES = "io.freemytv";
+    static final String HOME_ACTIVITY = PKG + "/" + CLASSES + ".HomeActivity";
+    static final String SETTINGS_ACTIVITY = PKG + "/" + CLASSES + ".SettingsActivity";
     /** Our screensaver: on Android 11 to 12L the copy that runs in the main process (ScreensaverAlone, #10). */
     private static final boolean DREAM_ALONE = Build.VERSION.SDK_INT >= 30 && Build.VERSION.SDK_INT <= 32;
-    static final String DREAM = PKG + "/" + PKG + (DREAM_ALONE ? ".ScreensaverAlone" : ".Screensaver");
+    static final String DREAM = PKG + "/" + CLASSES + (DREAM_ALONE ? ".ScreensaverAlone" : ".Screensaver");
     /** The other copy: an update (ours or the TV's) moves the setting from it, without a notice. */
-    private static final String OTHER_DREAM = PKG + "/" + PKG + (DREAM_ALONE ? ".Screensaver" : ".ScreensaverAlone");
+    private static final String OTHER_DREAM = PKG + "/" + CLASSES + (DREAM_ALONE ? ".Screensaver" : ".ScreensaverAlone");
     static final String FREE = "free", ORIGINAL = "original";
 
     /**
@@ -103,7 +105,7 @@ final class HomeMode {
     private static boolean bootStalls(Adb adb) throws IOException {
         String flag = adb.shell("getprop " + BOOT_HOME_FLAG);
         if (!BootHome.flagged(flag)) return false;   // every other TV: one short answer, nothing else asked
-        return BootHome.stalls(flag, adb.shell(BOOT_HOME_QUERY), PKG + ".HomeActivity");
+        return BootHome.stalls(flag, adb.shell(BOOT_HOME_QUERY), CLASSES + ".HomeActivity");
     }
 
     /** Huawei's TVs and boxes, and anything on HarmonyOS (Huawei's BuildEx says so). */
@@ -780,7 +782,7 @@ final class HomeMode {
         }
     }
 
-    private static final String REMOTE_SERVICE = PKG + "/" + PKG + ".RemoteKeyService";
+    private static final String REMOTE_SERVICE = PKG + "/" + CLASSES + ".RemoteKeyService";
     private static final Pattern SERVICE = Pattern.compile("[\\w.]+/[\\w.$]+");
 
     /** Adds ours to the enabled accessibility services (keeping the others, like TalkBack), or takes it out. */
@@ -813,7 +815,7 @@ final class HomeMode {
         AppLog.w("accessibility service " + (on ? "on" : "off"));
     }
 
-    private static final String NOW_PLAYING = PKG + "/" + PKG + ".NowPlaying";
+    private static final String NOW_PLAYING = PKG + "/" + CLASSES + ".NowPlaying";
 
     /**
      * Home Settings' Now Playing widget reads what apps play through our notification listener, which could read every
@@ -1894,7 +1896,7 @@ final class HomeMode {
             if (!mode.equals(s.optString("mode"))) return;
             try (Adb adb = Adb.connect(c, 10_000, null)) {
                 String homePkg = packageOf(originalHome(s));   // dumpsys names an activity as "package/.Class"
-                String front = FREE.equals(mode) ? PKG + "/.HomeActivity" : homePkg == null ? null : homePkg + "/";
+                String front = FREE.equals(mode) ? PKG + (PKG.equals(CLASSES) ? "/.HomeActivity" : "/" + CLASSES + ".HomeActivity") : homePkg == null ? null : homePkg + "/";
                 if (front != null && !adb.shell("dumpsys activity activities | grep ResumedActivity").contains(front)) {
                     boolean again = System.currentTimeMillis() - s.optLong("since") < 600_000;
                     AppLog.w("memory of " + mode + " not measured: its home screen isn't in front" + (again ? ", again in a minute" : ""));

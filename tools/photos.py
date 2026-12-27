@@ -19,7 +19,8 @@ import subprocess
 import sys
 import urllib.parse
 
-INBOX = '/sdcard/Android/data/io.freemytv/files/photos'
+APP = os.environ.get('FREEMYTV_APP_ID', 'io.github.lkabuci.freemytv')   # the official app: FREEMYTV_APP_ID=io.freemytv
+INBOX = f'/sdcard/Android/data/{APP}/files/photos'
 STAGED = '/data/local/tmp/freemytv-photo'   # each photo on its way to PhotoInbox (adb's shell can always write here)
 KINDS = ('.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif')
 SERIAL = []   # -s <ip>:5555 once connected, so a phone or another TV on adb doesn't get in the way
@@ -46,7 +47,7 @@ def photos(paths):
 
 def app_inbox():
     """Whether this TV's Free My TV has the way in through the app (PhotoInbox); says what to do if not."""
-    probe = adb('shell', 'content', 'query', '--uri', 'content://io.freemytv.photos/')
+    probe = adb('shell', 'content', 'query', '--uri', f'content://{APP}.photos/')
     if 'Could not find provider' in probe.stdout + probe.stderr:
         print('This TV keeps adb out of the app\'s folder, and the Free My TV on it is too old for the other way '
               'in: install the new FreeMyTV.apk (see Install), then send them again.')
@@ -58,7 +59,7 @@ def send_to_app(path, name):
     # Encoded (a # or ? would cut the name; quote leaves no ' for the shell), and with its size, so the app
     # drops a send cut short. Read from a file on the TV: fed by `adb exec-in`, `content write` read a terminal
     # that adb hangs up as soon as this side is done, and the photo could be lost while this said Sent (#380).
-    uri = f'content://io.freemytv.photos/{urllib.parse.quote(name)}?size={os.path.getsize(path)}'
+    uri = f'content://{APP}.photos/{urllib.parse.quote(name)}?size={os.path.getsize(path)}'
     r = adb('push', path, STAGED)
     if r.returncode == 0:
         r = adb('shell', f"content write --uri '{uri}' < {STAGED}; rm -f {STAGED}")
@@ -87,11 +88,11 @@ def main():
     if not found:
         print('No photos to send.')
         return 1
-    listed = adb('shell', 'pm', 'list', 'packages', 'io.freemytv')
+    listed = adb('shell', 'pm', 'list', 'packages', APP)
     if listed.returncode != 0:
         print('No TV connected: give its IP address first (adb devices lists the connected ones).')
         return 1
-    if 'package:io.freemytv' not in listed.stdout.split():
+    if 'package:' + APP not in listed.stdout.split():
         print('Free My TV is not installed on this TV.')
         return 1
     # Android 11 (Fire OS 8 too) keeps adb out of other apps' Android/data folders: then through the app itself.

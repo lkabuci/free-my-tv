@@ -53,7 +53,7 @@ final class Updates {
     private static final long MAX_SIZE = 30L << 20;   // the APK is about 1.5 MB
     private static final long WEEK = 7 * 24 * 3600_000L;
     static final int JOB = 2900;
-    static final String ACTION = "io.freemytv.UPDATE_STATUS";
+    static final String ACTION = HomeMode.PKG + ".UPDATE_STATUS";
 
     // What the last check found (update.json's "state"; "at" is when it was written, every few seconds while a
     // download runs).

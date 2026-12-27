@@ -115,6 +115,12 @@ done
 # Home Assistant: with an address and entities, Home Settings gets its Home Assistant row; without, no row at all.
 HA=false; [ -n "$(prop home_assistant_url '')" ] && [ -n "$(prop home_assistant_entities '')" ] && HA=true
 
+# The app's own ID and name: another ID installs beside the official Free My TV instead of replacing it.
+APP_ID="${FREEMYTV_APP_ID:-$(prop app_id io.github.lkabuci.freemytv)}"
+APP_NAME="${FREEMYTV_APP_NAME:-$(prop app_name 'Free My TV Plus')}"
+[[ "$APP_ID" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || { echo "app_id must look like com.example.tv (got \"$APP_ID\")" >&2; exit 1; }
+[[ "$APP_NAME" =~ ^[A-Za-z0-9\ +.-]+$ ]] || { echo "app_name: letters, digits, spaces, + . - only" >&2; exit 1; }
+
 rm -rf out && mkdir -p out/gen/io/freemytv out/classes
 cat > out/gen/io/freemytv/Config.java <<EOF
 package io.freemytv;
@@ -123,6 +129,7 @@ package io.freemytv;
 final class Config {
     private Config() {}
 
+    static final String APP_ID = "$APP_ID";
     static final String TMDB_KEY = "$(prop tmdb_key '')";
     static final String WATCHMODE_KEY = "$(prop watchmode_key '')";
     static final String PLEX_URL = "$(prop plex_url '')";
@@ -171,10 +178,13 @@ mkdir -p out/res/xml
 
 # --- Build
 
+# Providers and task names are per app too, or Android refuses the second install (the classes keep their package).
+sed -E -e "s/(android:(authorities|taskAffinity)=\")io\.freemytv\./\1$APP_ID./" -e "s/android:label=\"Free My TV\"/android:label=\"$APP_NAME\"/" \
+  app/AndroidManifest.xml > out/AndroidManifest.xml
 "$BT/aapt2" compile --dir app/res -o out/res.zip
 "$BT/aapt2" compile --dir out/res -o out/res-gen.zip
 # Fonts uncompressed: Android reads them straight from the APK.
-"$BT/aapt2" link -o out/base.apk -I "$AJ" --manifest app/AndroidManifest.xml --java out/gen out/res.zip out/res-gen.zip \
+"$BT/aapt2" link -o out/base.apk -I "$AJ" --manifest out/AndroidManifest.xml --rename-manifest-package "$APP_ID" --java out/gen out/res.zip out/res-gen.zip \
   --min-sdk-version 26 --target-sdk-version 33 -A app/assets -0 ttf
 # Windows aapt2 packs assets with backslash separators ("assets/symbols\x.png") and Android
 # cannot find them: the home screen loses its icons and fonts. Rename the zip entries to "/".
