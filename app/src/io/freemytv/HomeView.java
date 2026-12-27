@@ -1170,8 +1170,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 | step(watchFocus, dt) | watchScroll.step(dt);
         boolean tintMoving = tintMix.step(dt);
         if (tintMoving) {
-            sky.invalidate();
-            platter.invalidate();   // the glass follows the background's colour
+            if (bgTo == null || bgFadeAt != 0) {   // over your photo the tint doesn't show
+                sky.invalidate();
+                platter.invalidate();   // the glass follows the background's colour
+            }
             heroDirty = true;       // the cards' text colours too
             statusDirty = true;     // and the corner buttons' glass, on the status layer
             if (glassEasing) scene.setGlassMix(tintMix.value);
@@ -1531,7 +1533,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** The day glass's colour: white, or in Continue Watching white with a little of the background's tint. */
     private int glassLight() {
-        if (!continueMode()) return 0xFFFFFFFF;
+        if (!watchTinted()) return 0xFFFFFFFF;
         return blend(0xFFFFFFFF, blend(tintFrom, tintTo, Ui.clamp(tintMix.value)), 0.18f);
     }
 
@@ -1625,7 +1627,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lClockQuote.setColor(tone(L_DIM, 0xFF98989D));
         lSmallClock.setColor(Ui.alpha(tone(L_INK, 0xEBFFFFFF), 0.85f));   // as the status icons on the same line
         staleQuote.setColor(tone(L_FAINT, 0x99FFFFFF));
-        if (continueMode()) applyWatchContrast();
+        if (watchTinted()) applyWatchContrast();   // over a photo or the sky, the veil keeps the usual inks readable
     }
 
     private int watchTextBg, watchQuoteBg, watchTitleInk, watchMetaInk, watchQuoteInk;
@@ -4782,9 +4784,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void updateCards() {
         cardSlots = Prefs.cards();
         if (!picksMode()) {
-            // No picks on screen: no cards, and the plain gradient behind, or with the clock your photo if there is one.
+            // No picks on screen: no cards, and the plain gradient behind, or your photo if there is one.
             if (!cards.isEmpty()) cards = new ArrayList<>();
-            boolean own = clockMode() && !skyOn() && Photos.homeOn(getContext());
+            boolean own = !skyOn() && Photos.homeOn(getContext());
             Backdrop b = own ? Photos.backdrop(getContext(), ownReady) : null;
             if (b != null || !own) showBackdrop(b);
             heroDirty = true;
@@ -4877,6 +4879,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return topMode.equals(Prefs.TOP_CONTINUE);
     }
 
+    /** Continue Watching on its own tinted background: neither your photo nor the live sky is behind it. */
+    private boolean watchTinted() {
+        return continueMode() && bgTo == null && !skyOn();
+    }
+
     /** What the top shows now (from reload, off the main thread) and, for Continue Watching, its list. */
     private void setTopContent(String mode, List<WatchNext.Item> list, boolean allowed) {
         if (!hiddenNow.isEmpty()) {
@@ -4908,6 +4915,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             updateCards();
             if (bgTo == null && bgFadeAt == 0) neutralGlass();   // the plain background depends on the mode too
             sky.invalidate();   // the background's gradient depends on the mode
+        } else if (bgTo != null && bgTo.own) {
+            sky.invalidate();   // your photo's veil depends on whether there are cards
         }
         retarget(modeChanged);
         heroDirty = true;
@@ -5426,6 +5435,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private final Paint sharpVeil = new Paint(Paint.DITHER_FLAG);
+    private Shader evenDay, evenNight;   // over your soft photo behind Continue Watching (evenVeil)
     private Shader ownDay, ownNight;   // your photo's veils: less toward the right (built with the size)
 
     /**
@@ -5451,6 +5461,19 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         c.drawRect(screen, sharpVeil);
     }
 
+    /** Over ownVeil's: what brings its right side up to the left's. */
+    private Shader evenVeil(int rgb, float left, float right) {
+        int n = 9;
+        int[] colors = new int[n];
+        float[] at = new float[n];
+        for (int i = 0; i < n; i++) {
+            at[i] = Backdrop.EASE_FROM + (Backdrop.EASE_TO - Backdrop.EASE_FROM) * i / (n - 1);
+            float more = 1 - (1 - left) / (1 - Backdrop.ease(at[i], left, right));
+            colors[i] = rgb | Math.round(255 * Ui.clamp(more)) << 24;
+        }
+        return new LinearGradient(0, 0, w, 0, colors, at, Shader.TileMode.CLAMP);
+    }
+
     private Shader ownVeil(int rgb, float left, float right) {
         int n = 9;
         int[] colors = new int[n];
@@ -5465,11 +5488,27 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void drawLightImage(Canvas c, Backdrop b, float alpha) {
         Bitmap sharp = b.sharp;
         if (sharp != null) {
-            drawSharp(c, sharp, b.own, alpha);
+            drawSharp(c, sharp, b.own && !watchCards(), alpha);
             return;
         }
         if (night < 0.999f || b.nightImage == null) drawImage(c, b.lightImage, alpha);
         if (night > 0.001f) drawImage(c, b.nightImage, alpha * night);
+        if (!b.own || !watchCards()) return;
+        // The soft photo has its lighter right side drawn in: the cards need the left side's veil there too.
+        if (evenDay == null) {
+            evenDay = evenVeil(0xFFFFFF, Backdrop.DAY, Backdrop.OWN_DAY);
+            evenNight = evenVeil(0x0B0B0D, Backdrop.NIGHT, Backdrop.OWN_NIGHT);
+        }
+        sharpVeil.setColorFilter(imagePaint.getColorFilter());
+        if (night < 0.999f) drawVeil(c, evenDay, 0xFFFFFF, 1, alpha * (1 - night));
+        if (night > 0.001f) drawVeil(c, evenNight, 0x0B0B0D, 1, alpha * night);
+        sharpVeil.setColorFilter(null);
+        sharpVeil.setShader(null);
+    }
+
+    /** Continue Watching's cards, with text all the way to the right: your photo is veiled as much there as at the left. */
+    private boolean watchCards() {
+        return continueMode() && !watching.isEmpty();
     }
 
     private void drawLightTop(Canvas c) {

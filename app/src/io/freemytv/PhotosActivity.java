@@ -527,10 +527,11 @@ public class PhotosActivity extends Activity {
             if (phoneIntro) return Ui.tr("OK starts it, Back cancels.");
             if (phoneOpen()) return Ui.tr("OK or Back closes.");
             if (moveFrom != null) return Ui.tr("← → to move · OK to drop · Back to cancel");
-            // Behind picks or Continue Watching the home screen has no place for a photo: said where it's chosen
+            // Behind picks, or under the live sky, the home screen has no place for a photo: said where it's chosen
             if ((menuOpen ? menuFocus == M_HOME : focus < 0 && option == O_HOME) && !Photos.homeShows(ctx())) {
+                boolean sky = Prefs.wallpaper().equals("sky");
                 return Ui.trf("The home screen shows it when “{row}” is “{value}”.",
-                        "row", Ui.tr("Top of the screen"), "value", Ui.tr("Clock"));
+                        "row", Ui.tr(sky ? "Wallpaper" : "Top of the screen"), "value", Ui.tr(sky ? "Automatic" : "Clock"));
             }
             if (menuOpen) return Ui.tr("OK picks, Back cancels.");
             if (focus < 0) {   // ← → go along the row

@@ -193,7 +193,7 @@ final class Photos {
         listedStamp = -1;   // read again now: the folder's time may not have moved within the same second
         // The home screen's photo may be another one now: built at once (backdrop() compares it with the one built), so
         // it's ready, or nearly, when the home screen comes back. Not where the home screen has no place for it (picks
-        // or Continue Watching at the top): there it would only take memory. Off lets go of the one built.
+        // at the top, or the live sky): there it would only take memory. Off lets go of the one built.
         if (!homeOn(c) || homeShows(c)) backdrop(c, null);
     }
 
@@ -284,12 +284,12 @@ final class Photos {
     }
 
     /**
-     * Whether the home screen has a place for your photo now: the clock at its top, or picks without a TMDB key
-     * (HomeView.clockMode). Behind picks and Continue Watching it never shows.
+     * Whether the home screen has a place for your photo now: the clock or Continue Watching at its top, or picks
+     * without a TMDB key. Behind picks, and under the live sky, it never shows.
      */
     static boolean homeShows(Context c) {
-        String top = Prefs.topContent();
-        return top.equals(Prefs.TOP_NONE) || top.equals(Prefs.TOP_PICKS) && !Recs.hasKey(c);
+        if (Prefs.wallpaper().equals("sky")) return false;
+        return !Prefs.topContent().equals(Prefs.TOP_PICKS) || !Recs.hasKey(c);
     }
 
     /** For the screensaver: the photos in it as picks (no title, no caption), in your order. */
