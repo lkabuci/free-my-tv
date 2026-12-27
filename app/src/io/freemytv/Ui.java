@@ -475,7 +475,13 @@ final class Ui {
         }
 
         String format(long at) {
-            return new SimpleDateFormat(text, locale).format(new Date(at));
+            return format(at, java.util.TimeZone.getDefault());
+        }
+
+        String format(long at, java.util.TimeZone zone) {
+            SimpleDateFormat f = new SimpleDateFormat(text, locale);
+            f.setTimeZone(zone);
+            return f.format(new Date(at));
         }
     }
 
@@ -522,7 +528,11 @@ final class Ui {
 
     /** "21:47" (Portuguese), "9:47" (English in 12 hours) or "9:47 PM", as chosen in the settings. */
     static String clock(long now) {
-        return clockPattern("format|h:mm", "Hm", "hmma").format(now);
+        return clock(now, java.util.TimeZone.getDefault());
+    }
+
+    static String clock(long now, java.util.TimeZone zone) {
+        return clockPattern("format|h:mm", "Hm", "hmma").format(now, zone);
     }
 
     /** "5:21 PM" (sunrise and sunset), following the clock's 12/24-hour choice. */
@@ -564,7 +574,11 @@ final class Ui {
 
     /** "domingo, 18 de outubro" (lowercase, like the iPhone in Portuguese); "Sunday, October 18" in English; "Sonntag, 18. Oktober". */
     static String date(long now) {
-        return Ui.datePattern("format|EEEE, MMMM d").format(now);
+        return date(now, java.util.TimeZone.getDefault());
+    }
+
+    static String date(long now, java.util.TimeZone zone) {
+        return Ui.datePattern("format|EEEE, MMMM d").format(now, zone);
     }
 
     /** Spinning arc (work in progress). */

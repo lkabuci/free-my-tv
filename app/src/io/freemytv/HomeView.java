@@ -129,7 +129,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final float L_STATUS = 25, L_STATUS_GAP = 22;
     private static final String[] STATUS_SYMBOLS = {"wifi", "ethernet", "bluetooth", "usb"};
     private static final float L_PLATTER_TOP = 814, L_TILE_H = 126;
-    private static final float L_DATE_BASE = 330, L_CLOCK_BASE = 540, L_WEATHER_BASE = 626, L_QUOTES_BASE = 694;
+    private static final float L_CITY_BASE = 330, L_CLOCK_BASE = 512, L_DATE_BASE = 574, L_WEATHER_BASE = 644,
+            L_QUOTES_BASE = 708, L_WORLD_X = 660;
     private static final int L_INK = 0xFF1D1D1F, L_DIM = 0xFF6E6E73, L_FAINT = 0xFF8E8E93;
     private static String[] tabs;
     private static int tabsGeneration = -1;
@@ -355,7 +356,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final long BURST_MS = 1500;
     private int w, h;
     private float k = 1;
-    private String clockText = "", dateText = "", weatherLine = "";
+    private String clockText = "", dateText = "", worldClockText = "", worldDateText = "", weatherLine = "";
+    private DayPhase herePhase, worldPhase;   // null: no place set
     /** "Off in 42 min" next to the round buttons while the sleep timer runs (Settings > Sleep Timer); "" otherwise. */
     private String sleepText = "";
     private float smallClockW, smallClockCap;   // the small clock's width as the top buttons were laid out; 0 while it doesn't show
@@ -1099,7 +1101,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lTip = Ui.text(Ui.semibold, 25 * k, L_INK);
         lTip.setTextAlign(Paint.Align.CENTER);
         lDate = Ui.text(Ui.semibold, 34 * k, L_DIM);
-        lClock = Ui.numbers(Ui.light, 200 * k, L_INK);
+        lClock = Ui.numbers(Ui.light, 176 * k, L_INK);
         lClock.setLetterSpacing(-0.01f);
         lWeather = Ui.text(Ui.medium, 34 * k, L_DIM);
         lClockQuote = Ui.numbers(Ui.medium, 28 * k, L_DIM);
@@ -1369,6 +1371,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         clockMinute = minute;
         clockText = Ui.clock(now);
         dateText = Ui.date(now);
+        worldClockText = Ui.clock(now, WorldClock.ZONE);
+        worldDateText = Ui.date(now, WorldClock.ZONE);
+        worldPhase = WorldClock.phase(now);
+        try {
+            herePhase = DayPhase.at(now, Double.parseDouble(Prefs.latitude()), Double.parseDouble(Prefs.longitude()),
+                    java.util.TimeZone.getDefault());
+        } catch (NumberFormatException e) {
+            herePhase = null;
+        }
         return true;
     }
 
@@ -5772,10 +5783,33 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return nightTarget ? 22.5f : 12f;
     }
 
+    /** "Dawn", "Noon", "Sunset"… with its sun or moon: amber while the sun is up or near, blue at night. */
+    private void drawPhase(Canvas c, DayPhase phase, float x, float base) {
+        float size = 36 * k, sw = Symbols.width(getContext(), phase.symbol, size);
+        int color = phase.symbol.equals("clear_night") ? tone(0xFF4A5FC1, 0xFF9DB2FF) : tone(0xFFB86E00, 0xFFFFB340);
+        Symbols.draw(getContext(), c, phase.symbol, x + sw / 2, base - Ui.halfCap(lWeather), size, color);
+        c.drawText(phase.label, x + sw + 12 * k, base, lWeather);
+    }
+
+    /** One of the two clocks: the city and its time of day, the time, the date. */
+    private void drawCity(Canvas c, float x, String city, DayPhase phase, String time, String date, float fit) {
+        c.drawText(city, x - Ui.leftBearing(lDate, city), L_CITY_BASE * k, lDate);
+        if (phase != null) drawPhase(c, phase, city.isEmpty() ? x : x + lDate.measureText(city) + 28 * k, L_CITY_BASE * k);
+        float base = L_CLOCK_BASE * k;
+        c.save();
+        c.scale(fit, fit, x, base);
+        c.drawText(time, x - Ui.leftBearing(lClock, time), base, lClock);
+        c.restore();
+        c.drawText(date, x - Ui.leftBearing(lWeather, date), L_DATE_BASE * k, lWeather);
+    }
+
     private void drawClock(Canvas c) {
         float x = MARGIN * k;
-        c.drawText(dateText, x - Ui.leftBearing(lDate, dateText), L_DATE_BASE * k, lDate);
-        c.drawText(clockText, x - Ui.leftBearing(lClock, clockText), L_CLOCK_BASE * k, lClock);
+        // The same size for both, smaller only when one doesn't fit its column (a language that writes AM/PM).
+        float widest = Math.max(lClock.measureText(clockText), lClock.measureText(worldClockText));
+        float fit = Math.min(1, (L_WORLD_X - MARGIN - 40) * k / widest);
+        drawCity(c, x, Prefs.city(), herePhase, clockText, dateText, fit);
+        drawCity(c, L_WORLD_X * k, WorldClock.CITY, worldPhase, worldClockText, worldDateText, fit);
         HomeData.Weather wx = data.weather;
         if (!Prefs.weather() || Double.isNaN(wx.temp)) return;
         if (data.weatherAt != weatherLineAt || Prefs.version != weatherLinePrefs || !Ui.language.equals(weatherLineLanguage)) {
