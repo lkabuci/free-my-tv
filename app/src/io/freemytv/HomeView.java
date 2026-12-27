@@ -1227,7 +1227,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 || menuMoving || sheetMoving || toastFading || heroFading || bgFading || nightMoving || tintMoving || sheetOpen
                 || sheet.value > 0.001f || recentMoving || drawerOpen || drawer.value > 0.001f || toast != null || !toasts.isEmpty();
         idle = !busy;
-        long skyWait = skyOn() && !underHidden ? tickSky(up) : 1000;
+        // The live sky costs more than a frame to draw: it's kept as a layer, and holds still while anything else moves.
+        int skyLayer = skyOn() && !Ui.LEGACY ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
+        if (sky.getLayerType() != skyLayer) sky.setLayerType(skyLayer, null);
+        long skyWait = skyOn() && !underHidden && !busy ? tickSky(up) : 1000;
         if (busy) Choreographer.getInstance().postFrameCallback(this);
         else Choreographer.getInstance().postFrameCallbackDelayed(this, Math.min(1000, skyWait));
     }
