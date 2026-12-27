@@ -698,7 +698,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             wake();
             playing.start();   // the listener allowed after the screen showed (a no-op once watching)
             data.refreshIfStale();
-            if (clockMode()) data.refreshStocks();
+            if (clockMode()) {
+                data.refreshStocks();
+                data.soccer.refresh();
+            }
             recs.refreshIfStale();
             if (Prefs.topContent().equals(Prefs.TOP_CONTINUE)) Plex.refreshIfStale(getContext());   // a minute at most
             checkNotices();
@@ -815,7 +818,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Plex.setListener(plexChanged);
         recs.setBlur(Prefs.blur());   // Home Settings may have changed it: the backdrops are built again
         data.refreshIfStale();
-        if (clockMode()) data.refreshStocks();
+        if (clockMode()) {
+            data.refreshStocks();
+            data.soccer.refresh();
+        }
         recs.refreshIfStale();
         Photos.importInbox(getContext(), ownReady);   // photos a computer just sent
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
@@ -2058,8 +2064,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         else c.drawText(stale, right - total - 24 * k, base, staleQuote);
     }
 
-    // The stock indexes' card, beside the big clock: from under the round buttons to the clock's last line.
-    private static final float STOCK_W = 520, STOCK_H = 416, STOCK_TOP = 278, STOCK_ROW = 46;
+    // The cards beside the big clock: the stock indexes', from under the round buttons' names, and today's soccer under it.
+    // With no match today the stock card takes the room of both, down to the clock's last line.
+    private static final float SIDE_W = 600, SIDE_TOP = 232, SIDE_GAP = 16, STOCK_H = 230, STOCK_ALONE_H = 462;
+    private static final int SOCCER_ROWS = 7;
+    private static final float SOCCER_ROW = 42, SOCCER_PAD = 11;
+    private static final long SOCCER_PAGE_MS = 10_000;
     /** Each index's line, dark and light: blue and orange, apart for colour-blind eyes too. */
     private static final int[] STOCK_DARK = {0xFF338CED, 0xFFE76624}, STOCK_LIGHT = {0xFF257DE0, 0xFFF47230};
     private final Path stockLine = new Path();
@@ -2069,10 +2079,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /**
      * The S&P 500 and the Nasdaq on one chart: how far each has moved since the week's first close (%), day by day.
-     * Their prices are too far apart for one scale; above, a row each names its line, with its week.
+     * Their prices are too far apart for one scale; above, each line is named, with its week.
+     * Returns where the card under it starts.
      */
-    private void drawStocks(Canvas c) {
-        if (!HomeData.stocksOn()) return;
+    private float drawStocks(Canvas c) {
+        float under = SIDE_TOP * k;   // where the next card starts
+        if (!HomeData.stocksOn()) return under;
         if (stocksFrom != data.stocks || stocksPrefs != Prefs.version) {
             stocksFrom = data.stocks;
             stocksPrefs = Prefs.version;
@@ -2080,7 +2092,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         Stocks.Week[] weeks = stocksShown;
         Stocks.Week any = weeks[0] != null ? weeks[0] : weeks[1];
-        if (any == null) return;
+        if (any == null) return under;
         if (stockStroke == null || stockName.getTextSize() != 26 * k) {
             stockStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
             stockStroke.setStyle(Paint.Style.STROKE);
@@ -2094,13 +2106,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         stockName.setColor(tone(L_INK, WHITE));
         stockDay.setColor(tone(L_DIM, 0xB3FFFFFF));
-        float right = CONTENT_R * k, left = right - STOCK_W * k, top = STOCK_TOP * k, bottom = top + STOCK_H * k;
+        float right = CONTENT_R * k, left = right - SIDE_W * k, top = under,
+                bottom = top + (data.soccer.today().isEmpty() ? STOCK_ALONE_H : STOCK_H) * k;
         // A plain veil, not the shelf's glass: readable over your photos too, and it costs nothing to draw.
         tmp.set(left, top, right, bottom);
         fill.setShader(null);
         fill.setColor(tone(0xB3FFFFFF, 0x73000000));
         c.drawRoundRect(tmp, 28 * k, 28 * k, fill);
-        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 50 * k;
+        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 50 * k, half = (x1 - x0 - 32 * k) / 2, x2 = x0;
         double low = 0, high = 0;
         for (int s = 0; s < weeks.length; s++) {
             Stocks.Week w = weeks[s];
@@ -2110,16 +2123,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 high = Math.max(high, w.moved(i));
             }
             fill.setColor(tone(STOCK_LIGHT[s], STOCK_DARK[s]));
-            c.drawCircle(x0 + 8 * k, base - Ui.halfCap(stockName), 8 * k, fill);
-            c.drawText(Stocks.NAMES[s], x0 + 30 * k, base, stockName);
+            c.drawCircle(x2 + 8 * k, base - Ui.halfCap(stockName), 8 * k, fill);
+            c.drawText(Stocks.NAMES[s], x2 + 30 * k, base, stockName);
             stockChange.setColor(w.change() >= 0 ? tone(0xFF248A3D, UP_COLOR) : tone(0xFFD70015, DOWN_COLOR));
-            c.drawText(HomeData.change(w.change()), x1, base, stockChange);
-            base += STOCK_ROW * k;
+            c.drawText(HomeData.change(w.change()), x2 + half, base, stockChange);
+            x2 += half + 32 * k;
         }
         // The days' names are centred under their points: the lines start and end half a name in.
         int n = any.closes.length;
         float from = x0 + 20 * k, to = x1 - 20 * k, step = (to - from) / (n - 1);
-        float lineTop = base - 6 * k, lineH = bottom - 66 * k - lineTop;
+        float lineTop = base + 32 * k, lineH = bottom - 66 * k - lineTop;
         double span = Math.max(high - low, 0.1);
         for (int i = 0; i < n; i++) c.drawText(HomeData.weekday(any.days[i]), from + i * step, bottom - 20 * k, stockDay);
         // Where the week began: above it is up, below it down.
@@ -2145,6 +2158,68 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             fill.setColor(color);
             c.drawCircle(x, y, 7 * k, fill);   // the last close
         }
+        return bottom + SIDE_GAP * k;
+    }
+
+    private Paint soccerName, soccerWhen, soccerScore;
+    private final Paint badgePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Runnable turnSoccer = () -> {
+        if (!running || !clockMode()) return;
+        heroDirty = true;
+        wake();
+    };
+
+    /** Today's soccer, by kick-off: Pacific time or how it stands, then badge and name on each side of the score. */
+    private void drawSoccer(Canvas c, float top) {
+        handler.removeCallbacks(turnSoccer);
+        List<Soccer.Match> all = data.soccer.today();
+        if (all.isEmpty()) return;
+        if (soccerName == null || soccerName.getTextSize() != 23 * k) {
+            soccerName = Ui.text(Ui.medium, 23 * k, WHITE);
+            soccerWhen = Ui.numbers(Ui.medium, 20 * k, WHITE);
+            soccerScore = Ui.numbers(Ui.semibold, 23 * k, WHITE);
+            soccerScore.setTextAlign(Paint.Align.CENTER);
+        }
+        soccerName.setColor(tone(L_INK, WHITE));
+        soccerScore.setColor(tone(L_INK, WHITE));
+        // More than fit (a Champions League night): a page at a time, each for a few seconds.
+        int pages = (all.size() + SOCCER_ROWS - 1) / SOCCER_ROWS, first = 0;
+        if (pages > 1) {
+            long up = SystemClock.uptimeMillis();
+            first = (int) (up / SOCCER_PAGE_MS % pages) * SOCCER_ROWS;
+            handler.postDelayed(turnSoccer, SOCCER_PAGE_MS - up % SOCCER_PAGE_MS + 20);
+        }
+        int rows = Math.min(SOCCER_ROWS, all.size());   // the card keeps its height from page to page
+        float right = CONTENT_R * k, left = right - SIDE_W * k;
+        tmp.set(left, top, right, top + (2 * SOCCER_PAD + rows * SOCCER_ROW) * k);
+        fill.setShader(null);
+        fill.setColor(tone(0xB3FFFFFF, 0x73000000));
+        c.drawRoundRect(tmp, 28 * k, 28 * k, fill);
+        boolean h24 = Ui.h24();
+        float x0 = left + 28 * k, mid = left + 358 * k, badge = 32 * k, room = 142 * k;
+        for (int i = first; i < Math.min(first + SOCCER_ROWS, all.size()); i++) {
+            Soccer.Match m = all.get(i);
+            float cy = top + (SOCCER_PAD + (i - first + 0.5f) * SOCCER_ROW) * k;
+            boolean on = m.scored() && !m.over() && !m.off() && !m.status.equals("NS");
+            soccerWhen.setColor(on ? tone(0xFF248A3D, UP_COLOR) : tone(L_DIM, 0xB3FFFFFF));
+            c.drawText(Soccer.when(m, h24, Ui.locale()), x0, cy + Ui.halfCap(soccerWhen), soccerWhen);
+            c.drawText(Soccer.score(m), mid, cy + Ui.halfCap(soccerScore), soccerScore);
+            fitPaint.set(soccerName);
+            String home = TextUtils.ellipsize(Soccer.shortName(m.home), fitPaint, room, TextUtils.TruncateAt.END).toString();
+            String away = TextUtils.ellipsize(Soccer.shortName(m.away), fitPaint, room, TextUtils.TruncateAt.END).toString();
+            float base = cy + Ui.halfCap(soccerName);
+            drawBadge(c, m.homeBadge, mid - 40 * k - badge, cy, badge);
+            drawBadge(c, m.awayBadge, mid + 40 * k, cy, badge);
+            c.drawText(home, mid - 40 * k - badge - 10 * k - soccerName.measureText(home), base, soccerName);
+            c.drawText(away, mid + 40 * k + badge + 10 * k, base, soccerName);
+        }
+    }
+
+    private void drawBadge(Canvas c, String url, float x, float cy, float size) {
+        Bitmap b = data.soccer.badge(url);
+        if (b == null) return;
+        tmp.set(x, cy - size / 2, x + size, cy + size / 2);
+        c.drawBitmap(b, null, tmp, badgePaint);
     }
 
     private void drawTiles(Canvas c) {
@@ -5629,7 +5704,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (clockMode()) {
             titleRight = 0;
             drawClock(c);
-            drawStocks(c);
+            drawSoccer(c, drawStocks(c));
             if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
             return;
         }

@@ -281,7 +281,10 @@ final class HomeData {
     /** The city of the forecast in memory: another process (ScreensaverAlone) can see the city change under it. */
     private volatile String weatherFor = "";
 
+    final Soccer soccer;
+
     private HomeData(Context c) {
+        soccer = new Soccer(c, this::notifyListeners);
         cache = c.getSharedPreferences("homedata", Context.MODE_PRIVATE);
         inDollars = CURRENCY.equals(cache.getString("dollarsFor", ""));
         inFx = !inDollars && CURRENCY.equals(cache.getString("fxFor", ""));
