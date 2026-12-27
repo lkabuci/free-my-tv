@@ -4138,6 +4138,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             int max = HomeApps.maxShelf(c);
             List<String> shown = ShelfKeys.resolve(list, launchable, HomeApps.inputKeys(c), max);
             boolean on = shown.contains(it.pkg);
+            // Saved past the limit (from when the shelf held more): dropped, or one would slip into the freed place.
+            if (on) for (String p : ShelfKeys.resolve(list, launchable, HomeApps.inputKeys(c), list.size())) {
+                if (!shown.contains(p)) list.remove(p);
+            }
             final String text;
             list.remove(it.pkg);
             if (on) {

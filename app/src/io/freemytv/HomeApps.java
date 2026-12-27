@@ -101,7 +101,7 @@ final class HomeApps {
     }
 
     /**
-     * Apps on the home shelf, in this order, when installed (the first FEW_APPS): key, name, package, brand color (for
+     * Apps on the home shelf, in this order, when installed (the first SHELF_APPS): key, name, package, brand color (for
      * its logo on glass) and how to lift the logo from the app's TV art: "tint" = a white logo takes the art's
      * background color (Prime Video, Globoplay); "play" = the white triangle inside the red button stays white
      * (YouTube); "white" = only the white of the art, for a white logo over a busy gradient (Kinopoisk); empty = the
@@ -152,10 +152,11 @@ final class HomeApps {
     };
     /**
      * Apps the shelf shows at once (it scrolls for the rest): 8, today's smallest tiles (178 wide in HomeView's 1760 of
-     * content), so a shelf of up to 8 looks as it always did. The built-in list keeps 8, and low-memory TVs hold 8 at
-     * most, without scrolling: every app on the shelf keeps its logo in memory, at two sizes.
+     * content), so a shelf of up to 8 looks as it always did.
      */
-    private static final int SHELF_VISIBLE = 8, FEW_APPS = 8;
+    private static final int SHELF_VISIBLE = 8;
+    /** Apps the shelf holds: two on each side of the All Apps button. */
+    private static final int SHELF_APPS = 4;
 
     /** Low memory (TCL's 1 GB models): every MB counts. */
     static boolean lowRam(Context c) {
@@ -163,11 +164,11 @@ final class HomeApps {
     }
 
     static int shelfVisible(Context c) {
-        return lowRam(c) ? FEW_APPS : SHELF_VISIBLE;
+        return SHELF_VISIBLE;
     }
 
     static int maxShelf(Context c) {
-        return lowRam(c) ? FEW_APPS : Integer.MAX_VALUE;
+        return SHELF_APPS;
     }
 
     /** An app All Apps leaves out (the TV's own helpers: Safety Guard, T-Solo…): Recent Apps leaves it out too. */
@@ -314,7 +315,7 @@ final class HomeApps {
         Set<String> keys = new HashSet<>();
         PackageManager pm = c.getPackageManager();
         for (String[] d : SHELF) {
-            if (out.size() < FEW_APPS && !keys.contains(d[0]) && launchIntent(pm, d[2]) != null) {
+            if (out.size() < SHELF_APPS && !keys.contains(d[0]) && launchIntent(pm, d[2]) != null) {
                 keys.add(d[0]);
                 out.add(d[2]);
             }

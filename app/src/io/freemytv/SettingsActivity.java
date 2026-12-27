@@ -2671,7 +2671,9 @@ public class SettingsActivity extends Activity {
                 // limit) without a row to take it off. An input the TV lists counts as shown too (see ShelfKeys).
                 PackageManager pm = getContext().getPackageManager();
                 Set<String> inputs = HomeApps.inputKeys(getContext());
+                int max = HomeApps.maxShelf(getContext());
                 for (String pkg : HomeApps.shelfPackages(getContext())) {
+                    if (shelfOrder.size() >= max) break;
                     if (HomeApps.launchIntent(pm, pkg) != null || inputs.contains(pkg)) shelfOrder.add(pkg);
                 }
                 rebuildShelfRows(HomeApps.shelfCandidates(getContext()));
