@@ -39,7 +39,7 @@ public final class SoccerTest {
         check(Soccer.score(late).equals("–"), "no score before the kick-off");
         long now = Instant.parse("2026-12-26T16:00:00Z").toEpochMilli();
         check(Soccer.following(s, now).equals(Arrays.asList(same)), "only a match that is on is asked about");
-        check(Soccer.following(s, now + 24 * 3_600_000L).isEmpty(), "not for ever");
+        check(Soccer.following(s, now + 7 * 3_600_000L).contains(same), "still asked about hours later: the TV may have missed its end");
         Soccer.Match off = match("Lens", "2026-12-26T15:00:00Z", "PST", -1, -1);
         check(Soccer.following(Arrays.asList(off), now).isEmpty() && Soccer.when(off, false, Locale.US).equals("PST"), "a postponed match");
         check(Soccer.shortName("Manchester United").equals("Man United") && Soccer.shortName("Newcastle United").equals("Newcastle")

@@ -50,8 +50,6 @@ final class Soccer {
     private static final long BUILD_EVERY = 6 * 60 * 60_000L, SCORES_EVERY = 5 * 60_000L, RETRY = 10 * 60_000L, APART = 6000;
     /** Sent away for asking too often (HTTP 429): it says to stay away for two minutes. */
     private static final long REFUSED = 130_000L;
-    /** Asked about for this long after the kick-off; a match with no end by then keeps what it has. */
-    private static final long FOLLOWED = 5 * 60 * 60_000L;
 
     static final class Match {
         String id = "", home = "", away = "", homeId = "", awayId = "", homeBadge = "", awayBadge = "", status = "";
@@ -229,10 +227,10 @@ final class Soccer {
         return out;
     }
 
-    /** The matches that have kicked off and have no end yet. */
+    /** The matches that have kicked off and have no end yet, however long ago: the TV may have been off or in an app when they ended. */
     static List<Match> following(List<Match> all, long now) {
         List<Match> out = new ArrayList<>();
-        for (Match m : all) if (now >= m.at && now - m.at < FOLLOWED && !m.over() && !m.off()) out.add(m);
+        for (Match m : all) if (now >= m.at && !m.over() && !m.off()) out.add(m);
         return out;
     }
 
