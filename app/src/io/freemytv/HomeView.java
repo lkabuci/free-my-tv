@@ -702,6 +702,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             data.refreshIfStale();
             if (clockMode()) {
                 data.refreshStocks();
+                data.refreshMovers();
                 data.soccer.refresh();
             }
             recs.refreshIfStale();
@@ -822,6 +823,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         data.refreshIfStale();
         if (clockMode()) {
             data.refreshStocks();
+            data.refreshMovers();
             data.soccer.refresh();
         }
         recs.refreshIfStale();
@@ -2081,16 +2083,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final int SOCCER_ROWS = 7;
     private static final float SOCCER_ROW = 42, SOCCER_PAD = 11;
     private static final long SOCCER_PAGE_MS = 10_000;
-    /** Each index's line, dark and light: blue and orange, apart for colour-blind eyes too. */
-    private static final int[] STOCK_DARK = {0xFF338CED, 0xFFE76624}, STOCK_LIGHT = {0xFF257DE0, 0xFFF47230};
     private final Path stockLine = new Path();
-    private Paint stockStroke, stockName, stockChange, stockDay;
-    private Stocks.Week[] stocksFrom, stocksShown;
+    private Paint stockStroke, stockToday, stockSmall;
+    private final Path stockFade = new Path();
+    private Stocks.Day[] stocksFrom;
+    private Stocks.Day market;
     private int stocksPrefs = -1;
 
     /**
-     * The S&P 500 and the Nasdaq on one chart: how far each has moved since the week's first close (%), day by day.
-     * Their prices are too far apart for one scale; above, each line is named, with its week.
+     * The market: the S&P 500 and the Nasdaq as one, their average, in percent. Today's in large over the day's line, then
+     * this week's, month's and year's, small. No signs: green is up, red is down.
      * Returns where the card under it starts.
      */
     private float drawStocks(Canvas c) {
@@ -2099,24 +2101,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (stocksFrom != data.stocks || stocksPrefs != Prefs.version) {
             stocksFrom = data.stocks;
             stocksPrefs = Prefs.version;
-            stocksShown = Stocks.shown(stocksFrom, Prefs.stock(0), Prefs.stock(1));
+            market = Stocks.market(stocksFrom, Prefs.stock(0), Prefs.stock(1));
         }
-        Stocks.Week[] weeks = stocksShown;
-        Stocks.Week any = weeks[0] != null ? weeks[0] : weeks[1];
-        if (any == null) return under;
-        if (stockStroke == null || stockName.getTextSize() != 26 * k) {
+        Stocks.Day d = market;
+        if (d == null) return under;
+        if (stockStroke == null || stockToday.getTextSize() != 34 * k) {
             stockStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
             stockStroke.setStyle(Paint.Style.STROKE);
             stockStroke.setStrokeJoin(Paint.Join.ROUND);
             stockStroke.setStrokeCap(Paint.Cap.ROUND);
-            stockName = Ui.text(Ui.medium, 26 * k, WHITE);
-            stockChange = Ui.numbers(Ui.medium, 26 * k, WHITE);
-            stockChange.setTextAlign(Paint.Align.RIGHT);
-            stockDay = Ui.text(Ui.medium, 19 * k, WHITE);
-            stockDay.setTextAlign(Paint.Align.CENTER);
+            stockToday = Ui.numbers(Ui.medium, 34 * k, WHITE);
+            stockSmall = Ui.numbers(Ui.medium, 21 * k, WHITE);
         }
-        stockName.setColor(tone(L_INK, WHITE));
-        stockDay.setColor(tone(L_DIM, 0xB3FFFFFF));
         float right = CONTENT_R * k, left = right - SIDE_W * k, top = under,
                 bottom = top + (data.soccer.today().isEmpty() ? STOCK_ALONE_H : STOCK_H) * k;
         // A plain veil, not the shelf's glass: readable over your photos too, and it costs nothing to draw.
@@ -2124,52 +2120,104 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         fill.setShader(null);
         fill.setColor(tone(0xB3FFFFFF, 0x73000000));
         c.drawRoundRect(tmp, 28 * k, 28 * k, fill);
-        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 50 * k, half = (x1 - x0 - 32 * k) / 2, x2 = x0;
-        double low = 0, high = 0;
-        for (int s = 0; s < weeks.length; s++) {
-            Stocks.Week w = weeks[s];
-            if (w == null) continue;
-            for (int i = 0; i < w.closes.length; i++) {
-                low = Math.min(low, w.moved(i));
-                high = Math.max(high, w.moved(i));
-            }
-            fill.setColor(tone(STOCK_LIGHT[s], STOCK_DARK[s]));
-            c.drawCircle(x2 + 8 * k, base - Ui.halfCap(stockName), 8 * k, fill);
-            c.drawText(Stocks.NAMES[s], x2 + 30 * k, base, stockName);
-            stockChange.setColor(w.change() >= 0 ? tone(0xFF248A3D, UP_COLOR) : tone(0xFFD70015, DOWN_COLOR));
-            c.drawText(HomeData.change(w.change()), x2 + half, base, stockChange);
-            x2 += half + 32 * k;
+        float x0 = left + 28 * k, x1 = right - 28 * k, base = top + 50 * k;
+        double[] changes = d.changes();
+        int color = marketColor(changes[0]), dim = tone(L_DIM, 0xB3FFFFFF);
+        String today = HomeData.percent(changes[0]);
+        stockToday.setColor(color);
+        c.drawText(today, x0 - Ui.leftBearing(stockToday, today), base, stockToday);
+        // Before the market opens and at the weekend it's the last trading day's: it says which.
+        if (!Stocks.today(d.open, System.currentTimeMillis())) {
+            stockSmall.setColor(dim);
+            c.drawText(HomeData.weekday(d.open), x0 + stockToday.measureText(today) + 14 * k, base, stockSmall);
         }
-        // The days' names are centred under their points: the lines start and end half a name in.
-        int n = any.closes.length;
-        float from = x0 + 20 * k, to = x1 - 20 * k, step = (to - from) / (n - 1);
-        float lineTop = base + 32 * k, lineH = bottom - 66 * k - lineTop;
+        Stocks.Movers m = data.movers;
+        if (m != null && m.open == d.open && Prefs.stock(0)) {
+            float at = drawMover(c, m.worst, m.down, data.worstLogo, x1, base);
+            drawMover(c, m.best, m.up, data.bestLogo, at - 26 * k, base);
+        }
+        String[] names = {Ui.tr("stocks|Week"), Ui.tr("stocks|Month"), Ui.tr("stocks|Year")};
+        for (int i = 0; i < names.length; i++) {   // at the left, in the middle, at the right
+            String value = HomeData.percent(changes[i + 1]);
+            float name = stockSmall.measureText(names[i]) + 10 * k, wide = name + stockSmall.measureText(value);
+            float x = x0 + (x1 - x0 - wide) * i / (names.length - 1);
+            stockSmall.setColor(dim);
+            c.drawText(names[i], x, bottom - 24 * k, stockSmall);
+            stockSmall.setColor(Ui.alpha(marketColor(changes[i + 1]), 0.8f));
+            c.drawText(value, x + name, bottom - 24 * k, stockSmall);
+        }
+        double low = 0, high = 0;
+        for (int i = 0; i < d.prices.length; i++) {
+            low = Math.min(low, d.moved(i));
+            high = Math.max(high, d.moved(i));
+        }
+        // The whole session's width, from the opening to the close: while the market is open the line grows into it.
+        float from = x0, to = x1 - 5 * k, lineTop = base + 20 * k, lineH = bottom - 64 * k - lineTop;
         double span = Math.max(high - low, 0.1);
-        for (int i = 0; i < n; i++) c.drawText(HomeData.weekday(any.days[i]), from + i * step, bottom - 20 * k, stockDay);
-        // Where the week began: above it is up, below it down.
+        // The close before: above it is up, below it down.
         float zero = lineTop + (float) (high / span) * lineH;
         stockStroke.setStrokeWidth(2 * k);
-        stockStroke.setColor(tone(0x26000000, 0x33FFFFFF));
+        stockStroke.setColor(tone(0x1A000000, 0x24FFFFFF));
         c.drawLine(from, zero, to, zero, stockStroke);
-        stockStroke.setStrokeWidth(4 * k);
-        for (int s = 0; s < weeks.length; s++) {
-            Stocks.Week w = weeks[s];
-            if (w == null) continue;
-            float x = from, y = zero;
-            stockLine.rewind();
-            stockLine.moveTo(x, y);
-            for (int i = 1; i < n; i++) {
-                x = from + i * step;
-                y = lineTop + (float) ((high - w.moved(i)) / span) * lineH;
-                stockLine.lineTo(x, y);
-            }
-            int color = tone(STOCK_LIGHT[s], STOCK_DARK[s]);
-            stockStroke.setColor(color);
-            c.drawPath(stockLine, stockStroke);
-            fill.setColor(color);
-            c.drawCircle(x, y, 7 * k, fill);   // the last close
+        stockStroke.setStrokeWidth(3 * k);
+        float x = from, y = zero;
+        stockLine.rewind();
+        for (int i = 0; i < d.prices.length; i++) {
+            x = from + (to - from) * (d.times[i] - d.open) / (d.close - d.open);
+            y = lineTop + (float) ((high - d.moved(i)) / span) * lineH;
+            if (i == 0) stockLine.moveTo(x, y);
+            else stockLine.lineTo(x, y);
         }
+        stockFade.set(stockLine);
+        stockFade.lineTo(x, lineTop + lineH + 8 * k);
+        stockFade.lineTo(from + (to - from) * (d.times[0] - d.open) / (d.close - d.open), lineTop + lineH + 8 * k);
+        stockFade.close();
+        fill.setColor(0xFF000000);
+        fill.setShader(new LinearGradient(0, lineTop, 0, lineTop + lineH + 8 * k, Ui.alpha(color, 0.3f), Ui.alpha(color, 0), Shader.TileMode.CLAMP));
+        c.drawPath(stockFade, fill);
+        fill.setShader(null);
+        stockStroke.setColor(color);
+        c.drawPath(stockLine, stockStroke);
+        fill.setColor(color);
+        c.drawCircle(x, y, 5 * k, fill);   // now, or the day's close
         return bottom + SIDE_GAP * k;
+    }
+
+    /** The S&P 500's best or worst company of the day, ending at `right`: logo, symbol, arrow, percent. Returns its left. */
+    private float drawMover(Canvas c, String symbol, double change, Bitmap logo, float right, float base) {
+        int color = marketColor(change);
+        String value = HomeData.percent(change);
+        float size = 28 * k, cy = base - Ui.halfCap(stockSmall), x = right - stockSmall.measureText(value);
+        stockSmall.setColor(color);
+        c.drawText(value, x, base, stockSmall);
+        x -= 20 * k;
+        float tall = (change >= 0 ? 6 : -6) * k;
+        stockFade.rewind();
+        stockFade.moveTo(x, cy + tall);
+        stockFade.lineTo(x + 14 * k, cy + tall);
+        stockFade.lineTo(x + 7 * k, cy - tall);
+        stockFade.close();
+        fill.setShader(null);
+        fill.setColor(color);
+        c.drawPath(stockFade, fill);
+        x -= 10 * k + stockSmall.measureText(symbol);
+        stockSmall.setColor(tone(L_INK, WHITE));
+        c.drawText(symbol, x, base, stockSmall);
+        if (logo != null) {
+            x -= 8 * k + size;
+            tmp.set(x, cy - size / 2, x + size, cy + size / 2);
+            stockFade.rewind();
+            stockFade.addRoundRect(tmp, 7 * k, 7 * k, Path.Direction.CW);
+            c.save();
+            c.clipPath(stockFade);
+            c.drawBitmap(logo, null, tmp, badgePaint);
+            c.restore();
+        }
+        return x;
+    }
+
+    private int marketColor(double change) {
+        return change >= 0 ? tone(0xFF248A3D, UP_COLOR) : tone(0xFFD70015, DOWN_COLOR);
     }
 
     private Paint soccerName, soccerWhen, soccerScore;

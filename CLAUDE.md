@@ -426,7 +426,7 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   sort among the other apps' rows. An app never opened from here keeps 0, and its rows come last. Watch Next pictures load
   from the TV (`content://`, `android.resource://`) and from the https addresses the apps themselves left there (Netflix and JioHotstar do, #174), only through `NetPicture`:
   https, no host on the TV or the home network (redirects checked hop by hop), `image/*`, 4 MB, 10 s, and errors that
-  never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, FRED (the stock indexes, `Stocks`), TheSportsDB (`Soccer`), Watchmode (with a `watchmode_key`), RPDB (LG and Samsung,
+  never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, Yahoo Finance (the stock indexes and the S&P 500's companies, `Stocks`), GitHub's raw files (which companies those are), Parqet (their logos), TheSportsDB (`Soccer`), Watchmode (with a `watchmode_key`), RPDB (LG and Samsung,
   while Home Settings > Posters with ratings isn't Off: the posters' images, by TMDB id, with RPDB's shared free keys (`RPDB_FREE`) or the person's own; a poster that doesn't load is TMDB's for the next hour, `Data.posterFailed`), your Plex
   server (with a `plex_url`), your Immich server (with `immich_server` and its key), Trakt (with a `trakt_client_id`,
   once the person signs in on the TV), Plex's account and your Plex server (once the person signs in to Plex on the

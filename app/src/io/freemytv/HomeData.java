@@ -2,6 +2,8 @@ package io.freemytv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Handler;
@@ -107,7 +109,6 @@ final class HomeData {
     }
     private static final long PRICES_EVERY = 5 * 60_000L, WEATHER_EVERY = 30 * 60_000L;
     /** The indexes' closes come once a day. */
-    private static final long STOCKS_EVERY = 3 * 60 * 60_000L;
     interface Listener { void onData(); }
 
     /** BTC, ETH and SOL; in Brazilian reais or converted from USDT, also the dollar (USDT in local currency). */
@@ -266,10 +267,15 @@ final class HomeData {
     /** 24 h change (%), in the same order. */
     final double[] changes = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
     volatile long pricesAt, weatherAt;
-    /** The stock indexes' closes, in Stocks.SERIES' order; null while there are none. Replaced whole, never changed. */
-    volatile Stocks.Week[] stocks = new Stocks.Week[Stocks.SERIES.length];
+    /** The stock indexes' day, in Stocks.SYMBOLS' order; null while there is none. Replaced whole, never changed. */
+    volatile Stocks.Day[] stocks = new Stocks.Day[Stocks.SYMBOLS.length];
     private volatile long stocksAt, stocksFailedAt;
     private volatile boolean fetchingStocks;
+    /** The S&P 500's best and worst company of the day, and their logos (null without one); null before the first answer. */
+    volatile Stocks.Movers movers;
+    volatile Bitmap bestLogo, worstLogo;
+    private volatile long moversAt, moversFailedAt;
+    private volatile boolean fetchingMovers;
     volatile Weather weather = new Weather();
 
     private final SharedPreferences cache;
@@ -305,21 +311,33 @@ final class HomeData {
             }
         } catch (Exception ignored) {}
         try {
-            String s = cache.getString("stocks", null);
+            String s = cache.getString("stocksDay", null);
             if (s != null) {
-                stocks = Stocks.parse(s, TimeZone.getDefault());
+                stocks = Stocks.restore(s);
                 stocksAt = cache.getLong("stocksAt", 0);
             }
-        } catch (RuntimeException ignored) {}
+            String m = cache.getString("movers", null);
+            if (m != null) {
+                JSONObject o = new JSONObject(m);
+                Stocks.Movers kept = new Stocks.Movers();
+                kept.open = o.getLong("open");
+                kept.best = o.getString("best");
+                kept.worst = o.getString("worst");
+                kept.up = o.getDouble("up");
+                kept.down = o.getDouble("down");
+                movers = kept;   // moversAt stays 0: asked again now, with the logos
+            }
+        } catch (Exception ignored) {}
         // As for the picks: a fetch made before the Wi-Fi is up (the TV just started) is tried again when it comes.
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
             if (cm != null) cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
-                    if (pricesFailedAt == 0 && weatherFailedAt == 0 && stocksFailedAt == 0) return;
+                    if (pricesFailedAt == 0 && weatherFailedAt == 0 && stocksFailedAt == 0 && moversFailedAt == 0) return;
                     pricesFailedAt = 0;
                     weatherFailedAt = 0;
                     stocksFailedAt = 0;
+                    moversFailedAt = 0;
                     main.postDelayed(HomeData.this::refreshIfStale, 2000);
                 }
             });
@@ -408,14 +426,25 @@ final class HomeData {
     /** The big clock's screen asks for these with refreshIfStale: the screensaver doesn't show them. */
     void refreshStocks() {
         long now = System.currentTimeMillis();
-        if (fetchingStocks || !stocksOn() || (now - stocksAt <= STOCKS_EVERY && now >= stocksAt) || failedRecently(stocksFailedAt, now)) return;
+        if (fetchingStocks || !stocksOn() || (now - stocksAt <= Stocks.every(now) && now >= stocksAt) || failedRecently(stocksFailedAt, now)) return;
         fetchingStocks = true;
         io.execute(() -> {
             try {
-                String body = get(Stocks.url(System.currentTimeMillis()));
-                stocks = Stocks.parse(body, TimeZone.getDefault());
+                Stocks.Day[] held = stocks, next = new Stocks.Day[held.length];
+                for (int s = 0; s < next.length; s++) {
+                    Stocks.Day d = next[s] = Stocks.parseDay(get(Stocks.dayUrl(s))), h = held[s];
+                    // The closes before a session don't change during it.
+                    if (h != null && h.open == d.open && !Double.isNaN(h.week + h.month + h.year)) {
+                        d.week = h.week;
+                        d.month = h.month;
+                        d.year = h.year;
+                    } else {
+                        Stocks.parseCloses(d, get(Stocks.closesUrl(s, d.open)));
+                    }
+                }
+                stocks = next;
                 stocksAt = System.currentTimeMillis();
-                cache.edit().putString("stocks", body).putLong("stocksAt", stocksAt).apply();
+                cache.edit().remove("stocks").putString("stocksDay", Stocks.save(next)).putLong("stocksAt", stocksAt).apply();
                 notifyListeners();
             } catch (Exception e) {
                 stocksFailedAt = System.currentTimeMillis();
@@ -424,6 +453,66 @@ final class HomeData {
                 fetchingStocks = false;
             }
         });
+    }
+
+    /** With refreshStocks, once the day is known. On a thread of its own: 26 questions, and nothing should wait for them. */
+    void refreshMovers() {
+        long now = System.currentTimeMillis();
+        Stocks.Day day = stocks[0];
+        if (fetchingMovers || !Prefs.quotes() || !Prefs.stock(0) || !Stocks.moversDue(day, moversAt, now)
+                || (moversFailedAt != 0 && now >= moversFailedAt && now - moversFailedAt < 10 * 60_000L)) return;
+        fetchingMovers = true;
+        new Thread(() -> {
+            try {
+                Stocks.Movers m = new Stocks.Movers();
+                m.open = day.open;
+                List<String> all = companies(now);
+                for (int i = 0; i < all.size(); i += Stocks.TOGETHER) {
+                    Stocks.parseMovers(m, get(Stocks.moversUrl(all.subList(i, Math.min(i + Stocks.TOGETHER, all.size())))));
+                }
+                if (m.seen < all.size() * 9 / 10) throw new IOException("only " + m.seen + " of " + all.size() + " companies");
+                Bitmap best = logo(m.best), worst = logo(m.worst);
+                movers = m;
+                bestLogo = best;
+                worstLogo = worst;
+                moversAt = now;
+                moversFailedAt = 0;
+                cache.edit().putString("movers", new JSONObject().put("open", m.open).put("best", m.best).put("worst", m.worst)
+                        .put("up", m.up).put("down", m.down).toString()).apply();
+                notifyListeners();
+            } catch (Exception e) {
+                moversFailedAt = System.currentTimeMillis();
+                AppLog.w("movers: " + e.getMessage());
+            } finally {
+                fetchingMovers = false;
+            }
+        }, "movers").start();
+    }
+
+    /** The S&P 500's companies: last week's list still does when a new one doesn't come. */
+    private List<String> companies(long now) throws IOException {
+        String csv = cache.getString("companies", null);
+        long age = now - cache.getLong("companiesAt", 0);
+        if (csv == null || age > 7 * 24 * 60 * 60_000L || age < 0) {
+            try {
+                List<String> fresh = Stocks.companies(get(Stocks.COMPANIES));
+                cache.edit().putString("companies", String.join("\n", fresh)).putLong("companiesAt", now).apply();
+                return fresh;
+            } catch (IOException | IllegalArgumentException e) {
+                if (csv == null) throw e;
+            }
+        }
+        return Stocks.companies(csv);
+    }
+
+    private static Bitmap logo(String symbol) {
+        try {
+            byte[] png = bytes(Stocks.logoUrl(symbol));
+            return BitmapFactory.decodeByteArray(png, 0, png.length);
+        } catch (IOException e) {
+            AppLog.w("logo: " + e.getMessage());   // the symbol shows alone
+            return null;
+        }
     }
 
     private static boolean failedRecently(long at, long now) {
@@ -559,10 +648,14 @@ final class HomeData {
     }
 
     private static String get(String url) throws IOException {
+        return new String(bytes(url), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] bytes(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(6000);
         c.setReadTimeout(6000);
-        c.setRequestProperty("User-Agent", "FreeMyTV/2 (Android TV)");   // FRED never answers a name without a version
+        c.setRequestProperty("User-Agent", "FreeMyTV/2 (Android TV)");
         try {
             if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
             try (InputStream in = c.getInputStream()) {
@@ -570,7 +663,7 @@ final class HomeData {
                 byte[] buffer = new byte[8192];
                 int n;
                 while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-                return out.toString(StandardCharsets.UTF_8.name());
+                return out.toByteArray();
             }
         } finally {
             c.disconnect();
@@ -697,11 +790,17 @@ final class HomeData {
     /** "+1.2%" / "−0.8%" (a real minus sign); "+1,2 %" in the languages that space the percent sign. */
     static String change(double v) {
         if (Double.isNaN(v)) return "";
-        return Ui.once("change", v, () -> {
+        return (v >= 0 ? "+" : "−") + percent(v);
+    }
+
+    /** "1.2%", up or down: where the color tells which. */
+    static String percent(double v) {
+        if (Double.isNaN(v)) return "";
+        return Ui.once("percent", v, () -> {
             NumberFormat f = NumberFormat.getPercentInstance(locale());
             f.setMinimumFractionDigits(1);
             f.setMaximumFractionDigits(1);
-            return (v >= 0 ? "+" : "−") + f.format(Math.abs(v) / 100);
+            return f.format(Math.abs(v) / 100);
         });
     }
 

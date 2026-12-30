@@ -440,7 +440,7 @@ Ideas, fixes and reports from your TV are welcome: [CONTRIBUTING.md](CONTRIBUTIN
 - This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
 - Links to the titles in the streaming apps by [Watchmode](https://api.watchmode.com/).
 - Picks without a key (LG and Samsung): show data and pictures by [TVmaze](https://www.tvmaze.com/) (CC BY-SA 4.0).
-- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Prices from the [Binance](https://www.binance.com/) public API. S&P 500 and Nasdaq daily closes from [FRED](https://fred.stlouisfed.org/), Federal Reserve Bank of St. Louis. Soccer matches and badges from [TheSportsDB](https://www.thesportsdb.com/).
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Prices from the [Binance](https://www.binance.com/) public API. S&P 500 and Nasdaq from [Yahoo Finance](https://finance.yahoo.com/); the S&P 500's companies from [Datasets](https://github.com/datasets/s-and-p-500-companies), their logos from [Parqet](https://parqet.com/). Soccer matches and badges from [TheSportsDB](https://www.thesportsdb.com/).
 - Icons: [Material Symbols](https://fonts.google.com/icons) (Apache 2.0). Font: [Inter](https://rsms.me/inter/) (SIL OFL 1.1). Coin logos: [cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) (CC0). Samsung app logos: [Simple Icons](https://simpleicons.org) (CC0).
 - The QR code encoder follows Project Nayuki's [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) (MIT).
 - Not affiliated with Google, TCL, LG, Samsung or any streaming service. App names and logos belong to their owners.
