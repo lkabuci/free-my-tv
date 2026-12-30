@@ -73,6 +73,8 @@ final class Soccer {
     /** Today's matches, by kick-off. Replaced whole, never changed. */
     private volatile List<Match> list = new ArrayList<>();
     private volatile String listDay = "";
+    /** The first match after today's, for a day without any; null when none is known. */
+    private volatile Match next;
     private volatile long builtAt, scoresAt, waitUntil;
     /** The answers of a build that was cut short, by query: the next try goes on from there (io thread). */
     private final Map<String, List<Match>> answers = new HashMap<>();
@@ -92,6 +94,8 @@ final class Soccer {
             for (int i = 0; i < a.length(); i++) saved.add(match(a.getJSONObject(i)));
             list = sorted(saved);
             builtAt = cache.getLong("builtAt", 0);
+            String after = cache.getString("next", null);
+            if (after != null) next = match(new JSONObject(after));
         } catch (Exception e) {
             listDay = "";
         }
@@ -100,6 +104,13 @@ final class Soccer {
     /** Today's matches; none once the day is over (Pacific time). */
     List<Match> today() {
         return listDay.equals(day(System.currentTimeMillis())) ? list : java.util.Collections.emptyList();
+    }
+
+    /** What the card shows: today's matches, or on a day without any the next one. */
+    List<Match> shown() {
+        List<Match> all = today();
+        Match m = next;
+        return all.isEmpty() && m != null && m.at > System.currentTimeMillis() ? java.util.Collections.singletonList(m) : all;
     }
 
     Bitmap badge(String url) { return badges.get(url); }
@@ -112,7 +123,7 @@ final class Soccer {
         boolean build = !day.equals(listDay) || now - builtAt > BUILD_EVERY || now < builtAt;
         boolean scores = !build && (now - scoresAt > SCORES_EVERY || now < scoresAt) && !following(list, now).isEmpty();
         boolean pictures = false;
-        for (Match m : today()) pictures |= !badges.containsKey(m.homeBadge) || !badges.containsKey(m.awayBadge);
+        for (Match m : shown()) pictures |= !badges.containsKey(m.homeBadge) || !badges.containsKey(m.awayBadge);
         if (!build && !scores && !pictures) return;
         busy = true;
         io.execute(() -> {
@@ -139,6 +150,9 @@ final class Soccer {
         if (!day.equals(listDay)) builtAt = 0;
         try {
             find(day, found);
+            List<Match> learned = new ArrayList<>();
+            for (List<Match> answer : answers.values()) learned.addAll(answer);
+            next = after(day, learned);
             answers.clear();
             builtAt = scoresAt = System.currentTimeMillis();
         } finally {
@@ -207,7 +221,8 @@ final class Soccer {
         listDay = day;
         JSONArray a = new JSONArray();
         for (Match m : list) a.put(json(m));
-        cache.edit().putString("day", day).putString("events", a.toString()).putLong("builtAt", builtAt).apply();
+        cache.edit().putString("day", day).putString("events", a.toString()).putLong("builtAt", builtAt)
+                .putString("next", next == null ? null : json(next).toString()).apply();
         changed.run();
     }
 
@@ -227,6 +242,19 @@ final class Soccer {
         return out;
     }
 
+    /** The first match after that day of the teams followed, or in a cup. */
+    static Match after(String day, Collection<Match> all) {
+        Match first = null;
+        for (Match m : all) {
+            if (m.off() || day(m.at).compareTo(day) <= 0 || (first != null && m.at >= first.at)) continue;
+            boolean ours = false;
+            for (int team : TEAMS) ours |= m.homeId.equals(String.valueOf(team)) || m.awayId.equals(String.valueOf(team));
+            for (int cup : CUPS) ours |= m.league.equals(String.valueOf(cup));
+            if (ours) first = m;
+        }
+        return first;
+    }
+
     /** The matches that have kicked off and have no end yet, however long ago: the TV may have been off or in an app when they ended. */
     static List<Match> following(List<Match> all, long now) {
         List<Match> out = new ArrayList<>();
@@ -234,18 +262,28 @@ final class Soccer {
         return out;
     }
 
-    /** The first cell: the kick-off in Pacific time, "FT" once it's over, or how far a match that is on has got ("HT"). */
-    static String when(Match m, boolean h24, Locale locale) {
+    /** Has a score to show: it's on or over. */
+    static boolean begun(Match m) { return m.scored() && !m.status.isEmpty() && !m.status.equals("NS"); }
+
+    /** The small cell at the left: "FT" once it's over, how far it has got ("HT"), or the day of a match that isn't today's. */
+    static String status(Match m, long now, Locale locale) {
         if (m.over()) return m.status.equals("Match Finished") ? "FT" : m.status;
-        if (m.off()) return m.status;
-        if (m.scored() && !m.status.isEmpty() && !m.status.equals("NS")) return m.status;
-        SimpleDateFormat f = new SimpleDateFormat(h24 ? "HH:mm" : "h:mm a", locale);
-        f.setTimeZone(ZONE);
-        return f.format(new Date(m.at));
+        if (m.off() || begun(m)) return m.status;
+        if (day(m.at).equals(day(now))) return "";
+        // Six days ahead at most, a weekday says which.
+        return format(m.at < now + 6 * 24 * 60 * 60_000L ? "EEE" : locale.getLanguage().equals("en") ? "MMM d" : "d MMM", m.at, locale);
     }
 
-    static String score(Match m) {
-        return m.scored() && !m.status.equals("NS") ? m.homeGoals + " – " + m.awayGoals : "–";
+    /** Between the teams: the score, or the kick-off in Pacific time. */
+    static String middle(Match m, boolean h24, Locale locale) {
+        if (begun(m)) return m.homeGoals + " – " + m.awayGoals;
+        return m.off() ? "–" : format(h24 ? "HH:mm" : "h:mm a", m.at, locale);
+    }
+
+    private static String format(String pattern, long at, Locale locale) {
+        SimpleDateFormat f = new SimpleDateFormat(pattern, locale);
+        f.setTimeZone(ZONE);
+        return f.format(new Date(at));
     }
 
     /** Names as short as TV scoreboards write them. */
@@ -344,7 +382,7 @@ final class Soccer {
     /** Today's badges, 100 px a side: from the cache, else from the service's own picture host. */
     private void loadBadges() {
         Set<String> wanted = new LinkedHashSet<>();
-        for (Match m : today()) {
+        for (Match m : shown()) {
             wanted.add(m.homeBadge);
             wanted.add(m.awayBadge);
         }

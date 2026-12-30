@@ -2078,7 +2078,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     // The cards beside the big clock: the stock indexes', from under the round buttons' names, and today's soccer under it.
-    // With no match today the stock card takes the room of both, down to the clock's last line.
+    // With no match to show the stock card takes the room of both, down to the clock's last line.
     private static final float SIDE_W = 600, SIDE_TOP = 232, SIDE_GAP = 16, STOCK_H = 230, STOCK_ALONE_H = 462;
     private static final int SOCCER_ROWS = 7;
     private static final float SOCCER_ROW = 42, SOCCER_PAD = 11;
@@ -2114,7 +2114,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             stockSmall = Ui.numbers(Ui.medium, 21 * k, WHITE);
         }
         float right = CONTENT_R * k, left = right - SIDE_W * k, top = under,
-                bottom = top + (data.soccer.today().isEmpty() ? STOCK_ALONE_H : STOCK_H) * k;
+                bottom = top + (data.soccer.shown().isEmpty() ? STOCK_ALONE_H : STOCK_H) * k;
         // A plain veil, not the shelf's glass: readable over your photos too, and it costs nothing to draw.
         tmp.set(left, top, right, bottom);
         fill.setShader(null);
@@ -2228,19 +2228,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         wake();
     };
 
-    /** Today's soccer, by kick-off: Pacific time or how it stands, then badge and name on each side of the score. */
+    /** Today's soccer, by kick-off, or the next match: badge and name on each side of the score or the kick-off (Pacific time). */
     private void drawSoccer(Canvas c, float top) {
         handler.removeCallbacks(turnSoccer);
-        List<Soccer.Match> all = data.soccer.today();
+        List<Soccer.Match> all = data.soccer.shown();
         if (all.isEmpty()) return;
         if (soccerName == null || soccerName.getTextSize() != 23 * k) {
             soccerName = Ui.text(Ui.medium, 23 * k, WHITE);
-            soccerWhen = Ui.numbers(Ui.medium, 20 * k, WHITE);
+            soccerWhen = Ui.numbers(Ui.medium, 18 * k, WHITE);
             soccerScore = Ui.numbers(Ui.semibold, 23 * k, WHITE);
             soccerScore.setTextAlign(Paint.Align.CENTER);
         }
         soccerName.setColor(tone(L_INK, WHITE));
-        soccerScore.setColor(tone(L_INK, WHITE));
         // More than fit (a Champions League night): a page at a time, each for a few seconds.
         int pages = (all.size() + SOCCER_ROWS - 1) / SOCCER_ROWS, first = 0;
         if (pages > 1) {
@@ -2255,22 +2254,25 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         fill.setColor(tone(0xB3FFFFFF, 0x73000000));
         c.drawRoundRect(tmp, 28 * k, 28 * k, fill);
         boolean h24 = Ui.h24();
-        float x0 = left + 28 * k, mid = left + 358 * k, badge = 32 * k, room = 142 * k;
+        float x0 = left + 28 * k, mid = (left + right) / 2, badge = 28 * k, room = 132 * k, apart = 57 * k;
+        long now = System.currentTimeMillis();
         for (int i = first; i < Math.min(first + SOCCER_ROWS, all.size()); i++) {
             Soccer.Match m = all.get(i);
             float cy = top + (SOCCER_PAD + (i - first + 0.5f) * SOCCER_ROW) * k;
-            boolean on = m.scored() && !m.over() && !m.off() && !m.status.equals("NS");
+            boolean begun = Soccer.begun(m), on = begun && !m.over() && !m.off();
             soccerWhen.setColor(on ? tone(0xFF248A3D, UP_COLOR) : tone(L_DIM, 0xB3FFFFFF));
-            c.drawText(Soccer.when(m, h24, Ui.locale()), x0, cy + Ui.halfCap(soccerWhen), soccerWhen);
-            c.drawText(Soccer.score(m), mid, cy + Ui.halfCap(soccerScore), soccerScore);
+            c.drawText(Soccer.status(m, now, Ui.locale()), x0, cy + Ui.halfCap(soccerWhen), soccerWhen);
+            soccerScore.setTextSize((begun ? 23 : 18) * k);
+            soccerScore.setColor(begun ? tone(L_INK, WHITE) : tone(L_DIM, 0xB3FFFFFF));
+            c.drawText(Soccer.middle(m, h24, Ui.locale()), mid, cy + Ui.halfCap(soccerScore), soccerScore);
             fitPaint.set(soccerName);
             String home = TextUtils.ellipsize(Soccer.shortName(m.home), fitPaint, room, TextUtils.TruncateAt.END).toString();
             String away = TextUtils.ellipsize(Soccer.shortName(m.away), fitPaint, room, TextUtils.TruncateAt.END).toString();
             float base = cy + Ui.halfCap(soccerName);
-            drawBadge(c, m.homeBadge, mid - 40 * k - badge, cy, badge);
-            drawBadge(c, m.awayBadge, mid + 40 * k, cy, badge);
-            c.drawText(home, mid - 40 * k - badge - 10 * k - soccerName.measureText(home), base, soccerName);
-            c.drawText(away, mid + 40 * k + badge + 10 * k, base, soccerName);
+            drawBadge(c, m.homeBadge, mid - apart - badge, cy, badge);
+            drawBadge(c, m.awayBadge, mid + apart, cy, badge);
+            c.drawText(home, mid - apart - badge - 10 * k - soccerName.measureText(home), base, soccerName);
+            c.drawText(away, mid + apart + badge + 10 * k, base, soccerName);
         }
     }
 
